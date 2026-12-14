@@ -1,0 +1,37 @@
+---
+import Legal from '../layouts/Legal.astro';
+import { SITE } from '../config';
+const c = SITE;
+---
+<Legal title="Privacy policy" description="What personal data Gen Studio collects and how it is used.">
+  <p>{c.legalEntity} ("we") runs Gen Studio. This policy explains what personal data we collect, why, and the choices you have. Contact us at <a href={`mailto:${c.contactEmail}`}>{c.contactEmail}</a> with any questions.</p>
+
+  <h2>What we collect</h2>
+  <ul>
+    <li><strong>Waitlist:</strong> your email address, the answers you give on the form (your role, clip volume, platforms, workflow notes, whether you are open to a call or to founding pricing), and the page or link that brought you to us.</li>
+    <li><strong>Account:</strong> your email address and login details.</li>
+    <li><strong>Your content:</strong> videos you upload and clips you make, with their titles and settings.</li>
+    <li><strong>Billing:</strong> your plan and payment history. Card details are handled by our payment provider and never stored by us.</li>
+    <li><strong>Usage:</strong> what you do in the app (for example uploads and exports) and error reports, so we can fix problems and improve the product. Our marketing site uses cookieless analytics.</li>
+  </ul>
+
+  <h2>Why we use it</h2>
+  <ul>
+    <li>To run the Service and the waitlist, including emailing you about beta access (performing our contract with you, or steps you asked for before one).</li>
+    <li>To understand how people clip and improve Gen Studio (our legitimate interest in building a useful product).</li>
+    <li>To process payments and keep records the law requires (legal obligation).</li>
+  </ul>
+  <p>We do not sell your personal data or use your videos to train AI models.</p>
+
+  <h2>Who we share it with</h2>
+  <p>Only service providers that help us run Gen Studio, under contracts that limit their use of your data: hosting and database (Supabase), file storage (Cloudflare), email delivery, error monitoring, cookieless analytics (Plausible) and our payment provider. Some are based outside your country; where required we rely on standard contractual clauses.</p>
+
+  <h2>How long we keep it</h2>
+  <p>Waitlist entries are kept until launch plus 12 months, or until you ask us to remove them. Account data is kept while your account is open. Videos and clips are kept according to your plan and deleted when you delete them or your account; backups are overwritten within 30 days. Billing records are kept as long as tax law requires.</p>
+
+  <h2>Your rights</h2>
+  <p>Depending on where you live, you can ask to see, correct, export or delete your data, object to or restrict how we use it, and complain to your data protection authority. Email {c.contactEmail} and we will reply within 30 days. You can unsubscribe from emails at any time using the link in each email.</p>
+
+  <h2>Changes</h2>
+  <p>If we change this policy in a meaningful way we will tell you by email or in the app.</p>
+</Legal>

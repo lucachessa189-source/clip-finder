@@ -1,0 +1,53 @@
+---
+import Legal from '../layouts/Legal.astro';
+import { SITE } from '../config';
+const c = SITE;
+---
+<Legal title="Terms and Conditions" description="The terms that apply when you use Gen Studio.">
+  <p>These Terms and Conditions ("Terms") apply to your use of Gen Studio, including gen-studio.app and app.gen-studio.app (the "Service"), provided by {c.legalEntity} ("we", "us"). By creating an account or using the Service you agree to these Terms. If you use the Service for a company or agency, you agree on its behalf.</p>
+
+  <h2>1. The Service</h2>
+  <p>Gen Studio lets you upload videos, cut and reframe clips, and keep track of where you post them. During the beta, features may change, be limited or be interrupted, and we may change or stop parts of the Service. We will give reasonable notice of changes that materially reduce what you have paid for.</p>
+
+  <h2>2. Accounts</h2>
+  <p>You must be at least 18, or the age of majority where you live, and give accurate information. You are responsible for activity on your account and for keeping your login secure. Tell us at {c.contactEmail} if you think your account has been misused.</p>
+
+  <h2>3. Your content</h2>
+  <p>You keep whatever rights you have in the videos you upload and the clips you make ("Your Content"). You give us a limited licence to store, process, copy and display Your Content only as needed to run the Service for you. This licence ends when Your Content is deleted from the Service, except for copies in backups, which are deleted on their normal schedule.</p>
+  <p>You confirm that you own Your Content or have permission from the rights holder (for example under a clipping campaign's terms) to upload it, edit it and publish the clips you make.</p>
+
+  <h2>4. Acceptable use</h2>
+  <p>You must not use the Service to:</p>
+  <ul>
+    <li>upload or publish content you do not have the right to use;</li>
+    <li>upload illegal content, or content that exploits minors, harasses people or promotes violence;</li>
+    <li>break the rules of the platforms or campaigns you post to, including rules on fake engagement or duplicate accounts;</li>
+    <li>interfere with the Service, probe it for weaknesses without permission, or get around usage limits; or</li>
+    <li>resell the Service without our written agreement.</li>
+  </ul>
+  <p>We may remove content or suspend accounts that break these rules.</p>
+
+  <h2>5. Copyright complaints</h2>
+  <p>If you believe content on the Service infringes your copyright, email {c.contactEmail} with the work, the content you object to, your contact details and a statement that you have a good-faith belief the use is not authorised. We respond to valid notices, and we close the accounts of users who repeatedly infringe.</p>
+
+  <h2>6. Plans, credits and payment</h2>
+  <p>Paid plans renew automatically each billing period until you cancel. Plans include credits that are used when you export a clip. Unused credits do not expire while your account is open. Prices and limits are shown before you pay. Payments may be processed by a third-party reseller acting as merchant of record, whose terms also apply to the purchase. Refunds are covered by our <a href="/refund-policy">Refund policy</a>.</p>
+
+  <h2>7. Cancelling and closing accounts</h2>
+  <p>You can cancel at any time from your billing settings; your plan stays active until the end of the period you paid for. You can delete your account at any time. We may suspend or close accounts that break these Terms, and will refund any prepaid amount for the unused period unless the closure was for serious or repeated breaches.</p>
+
+  <h2>8. Disclaimers</h2>
+  <p>The Service is provided "as is". We do not promise that it will be uninterrupted or error-free, or that any clip will earn views or money. Keep your own copies of important files. Nothing in these Terms limits rights you have under consumer law that cannot be excluded.</p>
+
+  <h2>9. Liability</h2>
+  <p>To the extent the law allows, we are not liable for indirect or consequential losses, lost profits or lost data, and our total liability for any claim is limited to the amount you paid us in the 12 months before the claim. We do not exclude liability for death or personal injury caused by our negligence, for fraud, or for anything else that cannot legally be excluded.</p>
+
+  <h2>10. Changes</h2>
+  <p>We may update these Terms. We will tell you by email or in the app at least 14 days before material changes take effect. If you keep using the Service after that, the new Terms apply.</p>
+
+  <h2>11. Governing law</h2>
+  <p>These Terms are governed by the law of {c.governingLaw}, without affecting mandatory consumer protections where you live.</p>
+
+  <h2>12. Contact</h2>
+  <p>{c.legalEntity}, {c.legalAddress}. Email: <a href={`mailto:${c.contactEmail}`}>{c.contactEmail}</a>.</p>
+</Legal>

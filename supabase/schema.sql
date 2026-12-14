@@ -187,3 +187,36 @@ create policy "clips bucket: owner reads" on storage.objects for select to authe
   using (bucket_id = 'clips' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "clips bucket: owner deletes" on storage.objects for delete to authenticated
   using (bucket_id = 'clips' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------------------------------------------------------------------------
+-- Waitlist for the marketing site (gen-studio.app).
+-- Anyone can add themselves; nobody can read, change or delete rows through the
+-- public API. Read the list in the dashboard (Table Editor) or with the service key.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.waitlist (
+  id                uuid primary key default gen_random_uuid(),
+  email             text not null check (char_length(email) <= 254 and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  role              text not null check (role in ('clipper', 'agency', 'creator', 'other')),
+  clips_per_month   text check (clips_per_month in ('0-50', '50-200', '200-1000', '1000+')),
+  platforms         text check (char_length(platforms) <= 200),
+  pain              text check (char_length(pain) <= 1000),
+  founding_interest boolean not null default false,
+  interview_ok      boolean not null default false,
+  source            text check (char_length(source) <= 200),
+  referrer          text check (char_length(referrer) <= 500),
+  created_at        timestamptz not null default now()
+);
+
+-- One entry per address; a repeat sign-up returns HTTP 409, which the form treats as success.
+create unique index if not exists waitlist_email_key on public.waitlist (lower(email));
+
+alter table public.waitlist enable row level security;
+
+drop policy if exists "waitlist: anyone can join" on public.waitlist;
+create policy "waitlist: anyone can join" on public.waitlist for insert to anon, authenticated
+  with check (created_at > now() - interval '1 minute');
+
+revoke all on public.waitlist from anon, authenticated;
+grant insert (email, role, clips_per_month, platforms, pain, founding_interest, interview_ok, source, referrer)
+  on public.waitlist to anon, authenticated;

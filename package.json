@@ -1,13 +1,15 @@
 {
-  "name": "clipforge",
+  "name": "gen-studio",
   "private": true,
   "version": "0.1.0",
-  "description": "Upload long videos, trim them and export short clips for Shorts, TikTok and Reels.",
+  "description": "Gen Studio: the clipping studio for clippers and agencies. Marketing site, web app and render worker.",
   "scripts": {
-    "install:all": "npm install --prefix server && npm install --prefix client",
-    "dev:server": "npm run dev --prefix server",
-    "dev:client": "npm run dev --prefix client",
-    "build": "npm run build --prefix client",
-    "start": "npm start --prefix server"
+    "install:all": "npm install --prefix site && npm install --prefix client && npm install --prefix server",
+    "dev:site": "npm run dev --prefix site",
+    "build:site": "npm run build --prefix site",
+    "dev:app": "npm run dev --prefix client",
+    "build:app": "npm run build --prefix client",
+    "dev:worker": "npm run dev --prefix server",
+    "start:worker": "npm start --prefix server"
   }
 }

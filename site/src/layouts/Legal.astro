@@ -1,0 +1,24 @@
+---
+import Base from './Base.astro';
+import { SITE } from '../config';
+
+interface Props { title: string; description: string }
+const { title, description } = Astro.props;
+const updated = new Date(SITE.legalUpdated + 'T00:00:00Z').toLocaleDateString('en-GB', {
+  day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+});
+---
+<Base title={title} description={description}>
+  <article class="section legal">
+    <div class="container narrow">
+      {SITE.legalDraft && (
+        <p class="draft-note" role="note">
+          Draft: this page is a starting template and has not yet been reviewed by a lawyer.
+        </p>
+      )}
+      <h1>{title}</h1>
+      <p class="muted">Last updated {updated}</p>
+      <slot />
+    </div>
+  </article>
+</Base>

@@ -1,9 +1,11 @@
-# ClipForge
+# Gen Studio
 
 Upload long videos, trim the best moments on a timeline, and export short clips
 for YouTube Shorts, TikTok and Reels.
 
-- **client/**: React + Vite web app. Sign-in, uploads, the trim editor and downloads talk
+- **site/**: the marketing site for gen-studio.app. Astro with React (TSX) components, every page
+  prerendered to static HTML for SEO. Landing page, waitlist, Terms, Refund policy and Privacy policy.
+- **client/**: React + Vite web app (app.gen-studio.app). Sign-in, uploads, the trim editor and downloads talk
   straight to Supabase.
 - **server/**: a Node worker that renders clips with ffmpeg. It takes queued clips from
   the database, reads the source video from Supabase Storage, and uploads the result.
@@ -13,7 +15,33 @@ for YouTube Shorts, TikTok and Reels.
 Browser ──(auth, rows, uploads)──▶ Supabase ◀──(claim job, read source, upload clip)── Worker + ffmpeg
 ```
 
-## Features
+## Marketing site (gen-studio.app)
+
+```bash
+cd site
+cp .env.example .env      # same Supabase URL and anon key as the app
+npm install
+npm run dev               # http://localhost:4321
+npm run build             # static files in site/dist
+```
+
+- Edit `site/src/config.ts` before launch: contact email, legal entity, address and governing law are
+  placeholders, and `legalDraft: true` shows a "draft" notice on the legal pages until a lawyer has reviewed them.
+  Founding-offer numbers live there too.
+- Page copy is in `site/src/content.ts` and `site/src/components/`.
+- The waitlist form posts to the `waitlist` table created by `supabase/schema.sql`. Anyone can join; nobody can
+  read the list through the public API. View sign-ups in the Supabase dashboard (Table Editor).
+- Deploy `site/dist` to any static host (Cloudflare Pages, Netlify, Vercel) on the root domain. Set the build
+  command to `npm run build`, the output folder to `dist`, and the two `PUBLIC_` variables.
+- SEO: each page has its own title, description, canonical URL, Open Graph image and JSON-LD; `sitemap-index.xml`
+  and `robots.txt` are generated. Submit the sitemap in Google Search Console after launch.
+
+## Planning docs
+
+- `docs/research-report/`: market, tools, structure and build-plan research.
+- `docs/interview-script.md`: clipper interview script and pre-sale test.
+
+## App features
 
 - Email and password accounts with password reset (Supabase Auth)
 - Resumable uploads for large files, with progress

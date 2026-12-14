@@ -4,3 +4,5 @@ data/
 server/data/
 .env
 *.log
+site/dist/
+site/.astro/

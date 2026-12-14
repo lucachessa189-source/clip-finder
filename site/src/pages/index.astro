@@ -1,0 +1,63 @@
+---
+import Base from '../layouts/Base.astro';
+import Hero from '../components/Hero';
+import { Problem, Features, HowItWorks, Pricing, Faq } from '../components/Sections';
+import WaitlistForm from '../components/WaitlistForm';
+import { SITE, FOUNDING } from '../config';
+import { FAQ } from '../content';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: SITE.name,
+    url: SITE.url,
+    logo: `${SITE.url}/favicon.svg`,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: SITE.name,
+    url: SITE.url,
+    applicationCategory: 'MultimediaApplication',
+    operatingSystem: 'Web',
+    description: SITE.description,
+    offers: { '@type': 'Offer', price: String(FOUNDING.price), priceCurrency: 'USD' },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: FAQ.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+<Base title={SITE.name} jsonLd={jsonLd}>
+  <Hero />
+  <Problem />
+  <Features />
+  <HowItWorks />
+  <Pricing />
+  <section class="section" id="waitlist">
+    <div class="container waitlist">
+      <div>
+        <h2>Get early access</h2>
+        <p class="lead">
+          Join the waitlist and tell us how you clip. Founding members get beta access first and shape what we
+          build next.
+        </p>
+        <ul class="checks">
+          <li>Beta invites go out in waitlist order</li>
+          <li>Founding price locked for {FOUNDING.spots} members</li>
+          <li>No card, no spam</li>
+        </ul>
+      </div>
+      <!-- The only JavaScript on the page: the form loads when it scrolls into view. -->
+      <WaitlistForm client:visible />
+    </div>
+  </section>
+  <Faq />
+</Base>
