@@ -3,55 +3,56 @@ export default function Hero() {
     <section className="hero">
       <div className="container hero-inner">
         <div className="hero-copy">
-          <span className="eyebrow">Private beta · Founding spots open</span>
-          <h1>
-            Clip more campaigns.<br />
-            <span className="accent-text">Know what every clip earns.</span>
-          </h1>
+          <h1>Clip more campaigns. Know what every clip earns.</h1>
           <p className="lead">
-            Gen Studio turns long campaign videos into vertical clips in bulk, then tracks views and earnings per
-            campaign. Built for clippers and clipping agencies.
+            Gen Studio turns long campaign videos into vertical clips in bulk, then tracks the views and payouts of
+            every campaign you clip for. Built for clippers and clipping agencies.
           </p>
           <div className="hero-actions">
-            <a href="#waitlist" className="btn btn-primary">Join the waitlist</a>
-            <a href="#how" className="btn btn-ghost">See how it works</a>
+            <a href="#waitlist" className="btn btn-ink">Join the waitlist</a>
+            <a href="#how" className="text-link">See how it works</a>
           </div>
-          <p className="muted small">Free to join. No card needed.</p>
+          <p className="small">Private beta. Free to join, no card needed.</p>
         </div>
-        <Demo />
+        <Editor />
       </div>
     </section>
   );
 }
 
-/** A looping illustration: one long timeline, highlighted moments, vertical clips coming out. */
-function Demo() {
+/**
+ * The hero picture: one long podcast episode on a timeline, three moments marked, and the
+ * three vertical clips that come out of it (real stills from the demo's sample episode).
+ */
+function Editor() {
+  const clips = [
+    { src: 'hero/clip-1.jpg', label: '0:41 · 9:16 crop' },
+    { src: 'hero/clip-2.jpg', label: '0:22 · 9:16 crop' },
+    { src: 'hero/clip-3.jpg', label: '1:00 · blur fill' },
+  ];
   return (
-    <div className="demo" role="img" aria-label="A long video timeline with three highlighted moments, each becoming a vertical clip">
-      <div className="demo-clips">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className={`demo-phone demo-phone-${i}`}>
-            <div className="demo-screen">
-              <span className="demo-play" />
-            </div>
-            <div className="demo-meta">
-              <span className="demo-bar" />
-              <span className="demo-bar short" />
-            </div>
+    <figure className="editor" aria-label="A podcast episode on a timeline with three moments marked, and the three vertical clips made from them">
+      <div className="editor-frame">
+        <img src="hero/source.jpg" alt="" width="960" height="540" />
+        <div className="editor-track">
+          <span className="mark m0" />
+          <span className="mark m1" />
+          <span className="mark m2" />
+          <span className="playhead" />
+        </div>
+        <div className="editor-labels">
+          <span>Podcast X, episode 118</span>
+          <span>1:42:10</span>
+        </div>
+      </div>
+      <div className="editor-clips">
+        {clips.map((c, i) => (
+          <div key={c.src} className={`clip c${i}`}>
+            <img src={c.src} alt="" width="360" height="640" loading="eager" />
+            <span>{c.label}</span>
           </div>
         ))}
       </div>
-      <div className="demo-timeline">
-        <div className="demo-track">
-          <span className="demo-pick pick-0" />
-          <span className="demo-pick pick-1" />
-          <span className="demo-pick pick-2" />
-          <span className="demo-playhead" />
-        </div>
-        <div className="demo-labels small muted">
-          <span>0:00</span><span>Campaign source · 1:42:10</span><span>1:42:10</span>
-        </div>
-      </div>
-    </div>
+    </figure>
   );
 }

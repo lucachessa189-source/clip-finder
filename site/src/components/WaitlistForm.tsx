@@ -150,7 +150,7 @@ export default function WaitlistForm() {
       </label>
 
       {status === 'error' && <p className="error" role="alert">{error}</p>}
-      <button className="btn btn-primary wide" disabled={status === 'sending'}>
+      <button className="btn btn-ink wide" disabled={status === 'sending'}>
         {status === 'sending' ? 'Joining…' : 'Join the waitlist'}
       </button>
       <p className="muted small">

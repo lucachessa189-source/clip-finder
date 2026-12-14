@@ -14,7 +14,7 @@ export default function Header() {
           <a href="/#pricing">Pricing</a>
           <a href="/#faq">FAQ</a>
         </nav>
-        <a href="/#waitlist" className="btn btn-primary btn-sm">Join the waitlist</a>
+        <a href="/#waitlist" className="btn btn-ink btn-sm">Join the waitlist</a>
       </div>
     </header>
   );
