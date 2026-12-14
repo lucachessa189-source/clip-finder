@@ -39,6 +39,12 @@
   .acct details .row input { flex:1; min-width:180px }
   code { background:#0c0e12; border:1px solid var(--line); border-radius:6px; padding:2px 6px; font-size:12px; word-break:break-all }
   .accounts-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px }
+  a.btnlink { display:inline-block; border:1px solid var(--line); border-radius:8px; padding:5px 9px; font-size:12px; color:var(--text); text-decoration:none }
+  a.btnlink.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600 }
+  .qr { display:grid; gap:6px; justify-items:center; text-align:center; font-size:12px; color:var(--muted) }
+  .qr svg { width:180px; height:180px; background:#fff; border-radius:8px; padding:6px }
+  .qr code { font-size:11px }
+  .sub2 { font-size:12px; color:var(--muted); margin:2px 0 -2px }
   .check { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--text) }
 </style>
 </head>
@@ -53,7 +59,7 @@
 
   <section class="panel hidden" id="acctPanel">
     <h2>Linked accounts</h2>
-    <p class="note">Connect your channels once, then post any clip straight from this page. Logins stay on this computer.
+    <p class="note">Optional: connect TikTok or Instagram to post straight from this page (for YouTube, download the clip or send it to your phone and upload it yourself). Logins stay on this computer.
       Each platform needs a free developer app of your own; open “Set up” for the steps (also in the README).</p>
     <div class="accounts-grid" id="accts"></div>
     <label>Public https address (only for TikTok and Instagram logins, e.g. a cloudflared tunnel)
@@ -117,11 +123,24 @@
         <legend>Post</legend>
         <input type="text" class="title" placeholder="Title / caption" maxlength="100">
         <textarea class="desc" placeholder="Description and #hashtags (optional)"></textarea>
+        <div class="chips">
+          <a class="btnlink primary dl" download>Download clip</a>
+          <button type="button" class="ghost small phone">Send to phone</button>
+          <button type="button" class="ghost small copy">Copy caption</button>
+        </div>
+        <div class="qr hidden"></div>
+        <div class="sub2">Post it yourself (download first, then upload the file):</div>
+        <div class="chips">
+          <a class="btnlink" href="https://www.youtube.com/upload" target="_blank" rel="noopener">YouTube Studio ↗</a>
+          <a class="btnlink" href="https://www.tiktok.com/tiktokstudio/upload" target="_blank" rel="noopener">TikTok ↗</a>
+          <a class="btnlink" href="https://www.instagram.com/" target="_blank" rel="noopener">Instagram ↗</a>
+        </div>
+        <div class="sub2">Or post automatically to linked accounts:</div>
         <div class="chips targets"></div>
         <div class="row">
           <label>Visibility<select class="privacy">
             <option value="private">Private (only me)</option>
-            <option value="unlisted">Unlisted / friends</option>
+            <option value="unlisted">Friends only</option>
             <option value="public">Public</option>
             <option value="draft">TikTok draft (finish in app)</option>
           </select></label>
@@ -129,7 +148,6 @@
         </div>
         <div class="status uploadStatus"></div>
       </fieldset>
-      <a class="dl" download>Download</a>
     </div>
   </div>
 </template>
@@ -166,7 +184,6 @@ let accounts = { platforms: {} };
 const acctPanel = $('#acctPanel');
 $('#acctBtn').onclick = () => acctPanel.classList.toggle('hidden');
 const help = {
-  youtube: `Google Cloud console → create a project → enable <b>YouTube Data API v3</b> → OAuth consent screen (External, add yourself as a test user) → Credentials → <b>OAuth client ID</b>, type “Web application”, and add the redirect URI below.`,
   tiktok: `TikTok for Developers → create an app → add <b>Login Kit</b> and <b>Content Posting API</b> (turn on Direct Post) → add the redirect URI below (must be https: set the public address first) → copy the Client key and secret.`,
   instagram: `Needs an Instagram <b>Business or Creator</b> account. Meta for Developers → create an app → add <b>Instagram</b> → “API setup with Instagram login” → add the redirect URI below (https) → copy the Instagram app ID and secret.`,
 };
@@ -174,7 +191,7 @@ async function loadAccounts() {
   accounts = await (await fetch('/api/accounts')).json();
   $('#publicUrl').value = accounts.public_url.startsWith('https://') ? accounts.public_url : '';
   const box = $('#accts'); box.innerHTML = '';
-  const order = ['youtube', 'tiktok', 'instagram'];
+  const order = ['tiktok', 'instagram'];
   for (const [key, a] of Object.entries(accounts.platforms).sort((x, y) => order.indexOf(x[0]) - order.indexOf(y[0]))) {
     const el = document.createElement('div'); el.className = 'acct';
     el.innerHTML = `<div class="top"><div><b></b><div class="who"></div></div><div class="act"></div></div>
@@ -219,7 +236,7 @@ function renderTargets(card) {
   box.innerHTML = '';
   const linked = Object.entries(accounts.platforms).filter(([, a]) => a.connected);
   if (!linked.length) {
-    box.innerHTML = '<span class="status">No accounts linked yet. Use the Accounts button at the top.</span>';
+    box.innerHTML = '<span class="status">No TikTok or Instagram account linked (optional, see Accounts at the top).</span>';
   }
   for (const [key, a] of linked) {
     const l = document.createElement('label'); l.className = 'check';
@@ -288,7 +305,29 @@ function addClip(folder, c, total) {
     } catch (err) { st.className = 'status uploadStatus err'; st.textContent = err.message; }
     btn.disabled = false;
   };
-  card.querySelector('.dl').href = src;
+  const dl = card.querySelector('.dl');
+  dl.href = src; dl.download = `${folder}-${c.file}`;
+  const caption = () => [card.querySelector('.title').value, card.querySelector('.desc').value].filter(Boolean).join('\n\n');
+  card.querySelector('.copy').onclick = async e => {
+    try { await navigator.clipboard.writeText(caption()); e.target.textContent = 'Copied ✓'; }
+    catch { e.target.textContent = 'Copy failed'; }
+    setTimeout(() => e.target.textContent = 'Copy caption', 1500);
+  };
+  card.querySelector('.phone').onclick = async e => {
+    const box = card.querySelector('.qr');
+    if (!box.classList.contains('hidden')) { box.classList.add('hidden'); e.target.textContent = 'Send to phone'; return; }
+    e.target.disabled = true;
+    try {
+      const r = await post('/api/phone-link', { folder, file:c.file, title:card.querySelector('.title').value, description:card.querySelector('.desc').value });
+      box.innerHTML = r.svg + '<div>Scan with your phone camera (same Wi-Fi as this computer).</div><code></code>' +
+        `<div>The link works for ${r.hours} hours.</div>`;
+      box.querySelector('code').textContent = r.url;
+      box.classList.remove('hidden'); e.target.textContent = 'Hide QR code';
+    } catch (err) {
+      box.innerHTML = ''; box.textContent = err.message; box.classList.remove('hidden');
+    }
+    e.target.disabled = false;
+  };
   show(c); renderTargets(card);
   clips.append(card);
 }

@@ -59,19 +59,23 @@ Pick a **Clip length** before you start (Very short 10â€“20s up to Extra long 1â
 
 After the clips are made, every clip card has a **Length** box: type a new start and end, nudge them by 5 seconds, or press 15s / 30s / 45s / 60s / 90s to set the length from the current start. Press **Apply new length** and that clip is cut again from the original video, captions included.
 
-## Posting to your accounts
+## Posting your clips
 
-Press **Accounts** at the top of the page to link YouTube, TikTok and Instagram. Then each clip card has a **Post** box: write a title, tick the accounts, choose who can see it and press **Upload**.
+Every clip card has a **Post** box with a title and description, and three ways to get the clip out:
 
-Each platform only lets apps post if you register a free developer app of your own and paste its keys into the Accounts panel. Your keys and logins are saved only in `accounts.json` on your computer (it is never uploaded to GitHub).
+**Download and post it yourself (works for YouTube, TikTok and Instagram)**
+- **Download clip** saves the video file. **Copy caption** copies your title and description.
+- The **YouTube Studio**, **TikTok** and **Instagram** buttons open each site's upload page: drag the file in and paste the caption. Vertical clips under 3 minutes become YouTube Shorts automatically.
 
-**YouTube** (easiest; works straight from your computer)
-1. Go to https://console.cloud.google.com, create a project and enable **YouTube Data API v3**.
-2. Under **OAuth consent screen**, choose External and add your own Google account as a test user.
-3. Under **Credentials**, create an **OAuth client ID** of type *Web application* and add the redirect URI shown in the Accounts panel (`http://127.0.0.1:5055/auth/youtube/callback`).
-4. Paste the client ID and secret into the Accounts panel and press **Connect**.
+**Send to phone**
+- Press **Send to phone** and scan the QR code with your phone's camera. Your phone must be on the same Wi-Fi as your computer.
+- The page that opens lets you download the clip, copy the caption, and has steps for posting from the YouTube, TikTok or Instagram app.
+- The first time, your computer may ask whether to let Python accept network connections: allow it on your home/private network.
+- Phones (and anything else on your Wi-Fi) can only open those secret clip links, which stop working after 24 hours. Everything else in Clip Finder stays reachable only from your computer. Run `python -m clipfinder.web --no-phone` to turn this off completely.
 
-Note: until Google reviews your project, videos uploaded by it are kept **private**. You can make them public yourself in YouTube Studio, or apply for Google's API audit.
+**Post automatically to TikTok or Instagram (optional)**
+
+Press **Accounts** at the top of the page to link TikTok or Instagram, then tick them in a clip's Post box, choose who can see it and press **Upload**. Each platform only lets apps post if you register a free developer app of your own and paste its keys into the Accounts panel. Your keys and logins are saved only in `accounts.json` on your computer (it is never uploaded to GitHub).
 
 **TikTok and Instagram** only send you back to an `https://` address, so you need a free tunnel while you log in (you only need it when pressing Connect):
 

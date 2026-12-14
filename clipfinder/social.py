@@ -1,4 +1,4 @@
-"""Link YouTube, TikTok and Instagram accounts and upload clips to them.
+"""Link TikTok and Instagram accounts and upload clips to them.
 
 Each platform needs a free developer app of your own (see README, "Posting to your accounts").
 App keys and login tokens are kept only on this computer, in accounts.json (never committed).
@@ -16,13 +16,6 @@ STORE = Path("accounts.json").resolve()
 _lock = threading.Lock()
 
 PLATFORMS = {
-    "youtube": {
-        "name": "YouTube",
-        "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
-        "token_url": "https://oauth2.googleapis.com/token",
-        "scope": "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
-        "console": "https://console.cloud.google.com/apis/credentials",
-    },
     "tiktok": {
         "name": "TikTok",
         "auth_url": "https://www.tiktok.com/v2/auth/authorize/",
@@ -90,9 +83,8 @@ def set_public_url(url: str):
 
 
 def redirect_uri(platform: str, base: str) -> str:
-    # Google accepts this computer's own address; TikTok and Instagram want a public https one.
-    root = base.rstrip("/") if platform == "youtube" else public_base(base)
-    return f"{root}/auth/{platform}/callback"
+    # TikTok and Instagram only send you back to a public https address (a tunnel).
+    return f"{public_base(base)}/auth/{platform}/callback"
 
 
 def status(base: str) -> dict:
@@ -140,8 +132,6 @@ def login_url(platform: str, base: str) -> str:
         params["client_key"] = e["client_id"]
     else:
         params["client_id"] = e["client_id"]
-    if platform == "youtube":
-        params.update(access_type="offline", prompt="consent", include_granted_scopes="true")
     return p["auth_url"] + "?" + urllib.parse.urlencode(params)
 
 
@@ -160,18 +150,7 @@ def finish_login(platform: str, code: str, state: str, base: str):
         raise RuntimeError("Login link expired or didn't match. Please press Connect again.")
     e = _get(platform)
     ruri = redirect_uri(platform, base)
-    if platform == "youtube":
-        t = _check(requests.post(PLATFORMS[platform]["token_url"], data={
-            "code": code, "client_id": e["client_id"], "client_secret": e["client_secret"],
-            "redirect_uri": ruri, "grant_type": "authorization_code"}, timeout=30))
-        _update(platform, access_token=t["access_token"], refresh_token=t.get("refresh_token") or e.get("refresh_token"),
-                expires_at=time.time() + t.get("expires_in", 3600))
-        ch = _check(requests.get("https://www.googleapis.com/youtube/v3/channels",
-                                 params={"part": "snippet", "mine": "true"},
-                                 headers=_bearer(t["access_token"]), timeout=30))
-        items = ch.get("items") or []
-        _update(platform, account_name=items[0]["snippet"]["title"] if items else "YouTube account")
-    elif platform == "tiktok":
+    if platform == "tiktok":
         t = _check(requests.post(PLATFORMS[platform]["token_url"], data={
             "client_key": e["client_id"], "client_secret": e["client_secret"], "code": code,
             "grant_type": "authorization_code", "redirect_uri": ruri}, timeout=30))
@@ -208,12 +187,6 @@ def _token(platform: str) -> str:
         raise RuntimeError(f"{PLATFORMS[platform]['name']} isn't connected.")
     if time.time() < e.get("expires_at", 0) - 300:
         return e["access_token"]
-    if platform == "youtube" and e.get("refresh_token"):
-        t = _check(requests.post(PLATFORMS[platform]["token_url"], data={
-            "client_id": e["client_id"], "client_secret": e["client_secret"],
-            "refresh_token": e["refresh_token"], "grant_type": "refresh_token"}, timeout=30))
-        _update(platform, access_token=t["access_token"], expires_at=time.time() + t.get("expires_in", 3600))
-        return t["access_token"]
     if platform == "tiktok" and e.get("refresh_token"):
         t = _check(requests.post(PLATFORMS[platform]["token_url"], data={
             "client_key": e["client_id"], "client_secret": e["client_secret"],
@@ -235,35 +208,11 @@ def upload(platform: str, video: Path, title: str, description: str, privacy: st
            log=print) -> str:
     """Upload one clip. Returns a link (or a note) about where it went."""
     video = Path(video)
-    if platform == "youtube":
-        return _youtube(video, title, description, privacy, log)
     if platform == "tiktok":
         return _tiktok(video, title, description, privacy, log)
     if platform == "instagram":
         return _instagram(video, title, description, log)
     raise ValueError("Unknown platform")
-
-
-def _youtube(video: Path, title: str, description: str, privacy: str, log) -> str:
-    token = _token("youtube")
-    if "#shorts" not in (title + description).lower():
-        description = (description + "\n\n#Shorts").strip()
-    meta = {"snippet": {"title": title[:100] or video.stem, "description": description[:5000], "categoryId": "22"},
-            "status": {"privacyStatus": privacy if privacy in ("public", "unlisted", "private") else "private",
-                       "selfDeclaredMadeForKids": False}}
-    size = video.stat().st_size
-    r = requests.post("https://www.googleapis.com/upload/youtube/v3/videos",
-                      params={"uploadType": "resumable", "part": "snippet,status"},
-                      headers={**_bearer(token), "Content-Type": "application/json; charset=UTF-8",
-                               "X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": str(size)},
-                      data=json.dumps(meta), timeout=60)
-    if r.status_code >= 400:
-        _check(r)
-    log("YouTube: sending video…")
-    with open(video, "rb") as fh:
-        body = _check(requests.put(r.headers["Location"], data=fh,
-                                   headers={"Content-Type": "video/mp4", "Content-Length": str(size)}, timeout=3600))
-    return f"https://youtube.com/shorts/{body['id']}"
 
 
 def _tiktok(video: Path, title: str, description: str, privacy: str, log) -> str:

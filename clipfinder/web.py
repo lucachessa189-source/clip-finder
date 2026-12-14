@@ -1,5 +1,9 @@
 """Tiny local web page: paste a link, watch progress, download clips. Run: python -m clipfinder.web"""
+import io
+import secrets
+import socket
 import threading
+import time
 import uuid
 import webbrowser
 from pathlib import Path
@@ -29,15 +33,21 @@ def _work(job_id: str, form: dict):
 
 
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
+LOOPBACK = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+PORT = 5055
 
 
 @app.before_request
 def guard():
+    # Phones on your Wi-Fi can only open the secret, time-limited clip links from "Send to phone".
+    if request.path.startswith("/phone/"):
+        return
+    from_this_computer = request.remote_addr in LOOPBACK
     # Through a tunnel (public address) only the login callbacks are reachable,
     # so nobody else can use your linked accounts or see your clips.
-    if request.host.split(":")[0] not in LOCAL_HOSTS:
-        if not (request.path.startswith("/auth/") and request.path.endswith("/callback")):
-            abort(403)
+    is_callback = request.path.startswith("/auth/") and request.path.endswith("/callback")
+    if not from_this_computer or (request.host.split(":")[0] not in LOCAL_HOSTS and not is_callback):
+        abort(403)
     # Other websites can't send JSON to this page, so they can't start uploads.
     if request.method == "POST" and not request.is_json:
         abort(415)
@@ -102,6 +112,73 @@ def api_recut():
     if end - start < 1:
         abort(400, "A clip has to be at least 1 second long.")
     return jsonify(id=_background(lambda log: recut(folder, d["file"], start, end)))
+
+
+# ---------- send to phone ----------
+
+phone_links: dict[str, dict] = {}
+PHONE_LINK_HOURS = 24
+
+
+def lan_ip() -> str | None:
+    """This computer's address on the local Wi-Fi (no data is sent anywhere)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("10.255.255.255", 1))
+            ip = sock.getsockname()[0]
+        return None if ip.startswith("127.") else ip
+    except OSError:
+        return None
+
+
+def _qr_svg(text: str) -> str:
+    import qrcode
+    import qrcode.image.svg
+    buf = io.BytesIO()
+    qrcode.make(text, image_factory=qrcode.image.svg.SvgPathFillImage, border=2).save(buf)
+    return buf.getvalue().decode()
+
+
+@app.post("/api/phone-link")
+def phone_link():
+    d = request.get_json(force=True)
+    folder = _clip_folder(d["folder"])
+    name = Path(d["file"]).name
+    if not (folder / name).exists():
+        abort(404)
+    ip = lan_ip()
+    if not ip:
+        abort(409, "This computer isn't on a Wi-Fi or network your phone can reach.")
+    now = time.time()
+    for k in [k for k, v in phone_links.items() if v["expires"] < now]:
+        del phone_links[k]
+    token = secrets.token_urlsafe(12)
+    phone_links[token] = {"folder": folder, "file": name, "expires": now + PHONE_LINK_HOURS * 3600,
+                          "caption": (d.get("title", "") + "\n\n" + d.get("description", "")).strip()}
+    url = f"http://{ip}:{PORT}/phone/{token}"
+    return jsonify(url=url, svg=_qr_svg(url), hours=PHONE_LINK_HOURS)
+
+
+def _phone(token: str) -> dict:
+    link = phone_links.get(token)
+    if not link or link["expires"] < time.time():
+        abort(404, "This link has expired. Press Send to phone again on your computer.")
+    return link
+
+
+@app.get("/phone/<token>")
+def phone_page(token):
+    link = _phone(token)
+    return render_template("phone.html", token=token, file=link["file"], caption=link["caption"],
+                           title=link["folder"].name)
+
+
+@app.get("/phone/<token>/file")
+def phone_file(token):
+    link = _phone(token)
+    return send_from_directory(link["folder"], link["file"], max_age=0,
+                               as_attachment=bool(request.args.get("dl")),
+                               download_name=f"{link['folder'].name}-{link['file']}")
 
 
 # ---------- linked accounts ----------
@@ -184,10 +261,18 @@ def api_upload():
 
 
 def main():
-    url = "http://127.0.0.1:5055"
+    import argparse
+    p = argparse.ArgumentParser(description="Clip Finder in your browser.")
+    p.add_argument("--no-phone", action="store_true",
+                   help="only listen on this computer (turns off Send to phone)")
+    a = p.parse_args()
+    url = f"http://127.0.0.1:{PORT}"
     print("Clip finder running at", url)
+    if not a.no_phone and lan_ip():
+        print(f"Send to phone works for phones on the same Wi-Fi (this computer is {lan_ip()}).")
     threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-    app.run(host="127.0.0.1", port=5055)
+    # Listening on the network is only so your phone can fetch clips; see guard() for what it can reach.
+    app.run(host="127.0.0.1" if a.no_phone else "0.0.0.0", port=PORT, threaded=True)
 
 
 if __name__ == "__main__":
