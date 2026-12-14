@@ -10,7 +10,8 @@ const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
  * Zoomable timeline. Drag the handles to set start and end, drag the
  * highlighted range to move it, and click or drag anywhere else to seek.
  */
-export default function Timeline({ duration, start, end, current, playing, onChange, onSeek }) {
+/** marks: other ranges to show on the track (the bulk clipping batch), as { key, start, end, label }. */
+export default function Timeline({ duration, start, end, current, playing, onChange, onSeek, marks = [] }) {
   const scrollRef = useRef(null);
   const innerRef = useRef(null);
   const drag = useRef(null);
@@ -97,6 +98,10 @@ export default function Timeline({ duration, start, end, current, playing, onCha
             ))}
           </div>
           <div className="track">
+            {marks.map((m) => (
+              <div key={m.key} className="mark" title={m.label}
+                style={{ left: pct(m.start), width: pct(m.end - m.start) }} />
+            ))}
             <div className="selection" data-kind="range"
               style={{ left: pct(start), width: pct(end - start) }}>
               <div className="handle start" data-kind="start" title="Drag to set the start" />

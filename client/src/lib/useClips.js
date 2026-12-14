@@ -1,49 +1,57 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
-import { useAuth } from './auth.jsx';
+import { useWorkspace } from './workspace.jsx';
+
+const CLIP_SELECT = '*, videos(title), campaigns(name)';
 
 /**
- * Loads the user's clips (optionally for one video) and keeps them current:
+ * Loads the workspace's clips (optionally for one video or campaign) and keeps them current:
  * Realtime pushes status changes, and a poll runs as a fallback while any
  * clip is still waiting or rendering.
  */
-export function useClips(videoId) {
-  const { user } = useAuth();
+export function useClips(videoId, campaignId) {
+  const { current } = useWorkspace();
+  const wsId = current?.id;
   const [clips, setClips] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const refresh = useCallback(async () => {
+    if (!wsId) return;
     let query = supabase
       .from('clips')
-      .select('*, videos(title)')
+      .select(CLIP_SELECT)
+      .eq('workspace_id', wsId)
       .order('created_at', { ascending: false });
     if (videoId) query = query.eq('video_id', videoId);
+    if (campaignId) query = query.eq('campaign_id', campaignId);
     const { data, error: err } = await query;
     if (err) setError(err.message);
     else { setClips(data); setError(''); }
     setLoading(false);
-  }, [videoId]);
+  }, [wsId, videoId, campaignId]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
   useEffect(() => {
-    if (!user) return undefined;
+    if (!wsId) return undefined;
     const channel = supabase
-      .channel(`clips-${user.id}-${videoId ?? 'all'}`)
+      .channel(`clips-${wsId}-${videoId ?? 'all'}-${campaignId ?? 'all'}`)
       .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'clips', filter: `user_id=eq.${user.id}` },
+        { event: '*', schema: 'public', table: 'clips', filter: `workspace_id=eq.${wsId}` },
         (payload) => {
           // Merge progress updates in place; reload for inserts and deletes.
           if (payload.eventType === 'UPDATE') {
-            setClips((list) => list.map((c) => (c.id === payload.new.id ? { ...c, ...payload.new } : c)));
+            setClips((list) => list.map((c) => (c.id === payload.new.id
+              ? { ...c, ...payload.new, campaigns: payload.new.campaign_id === c.campaign_id ? c.campaigns : null }
+              : c)));
           } else {
             refresh();
           }
         })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [user, videoId, refresh]);
+  }, [wsId, videoId, campaignId, refresh]);
 
   const pending = clips.some((c) => c.status === 'queued' || c.status === 'processing');
   useEffect(() => {
@@ -62,9 +70,16 @@ export async function deleteClip(clip) {
   if (error) throw error;
 }
 
-/** Queues a new clip. */
+/** Queues one clip, or several at once when given an array (bulk clipping). */
 export async function createClip(fields) {
-  const { data, error } = await supabase.from('clips').insert(fields).select('*, videos(title)').single();
+  const many = Array.isArray(fields);
+  const { data, error } = await supabase.from('clips').insert(many ? fields : [fields]).select(CLIP_SELECT);
   if (error) throw error;
-  return data;
+  return many ? data : data[0];
+}
+
+/** Puts a clip in a campaign, or takes it out (null). */
+export async function setClipCampaign(clipId, campaignId) {
+  const { error } = await supabase.from('clips').update({ campaign_id: campaignId }).eq('id', clipId);
+  if (error) throw error;
 }

@@ -44,12 +44,21 @@ npm run build             # static files in site/dist
 ## App features
 
 - Email and password accounts with password reset (Supabase Auth)
+- **Workspaces**: every user gets a personal workspace; agencies create shared ones and invite
+  clippers by email (owner, admin and member roles). Invites are accepted automatically when
+  the invited person signs in.
+- **Bulk clipping**: upload many videos at once; in the editor press **B** (or "Add to batch")
+  to collect clip after clip, then render the whole batch in one click
+- **Campaign tracker**: tag clips to campaigns (marketplace, CPM, brief link), log each post
+  (platform, account, link, views, earnings, status) and see totals per campaign
 - Resumable uploads for large files, with progress
 - Zoomable timeline: drag the edges to trim, drag the middle to move, click to seek
 - Keyboard shortcuts: Space play, I/O set start/end, P play selection, arrows step a frame
 - Output formats: original, 9:16 crop with drag-to-reframe, 9:16 blur fill, 1:1 square
 - Background rendering with live progress (Supabase Realtime), retry on failure
-- Each user only sees their own videos and clips (row level security)
+- Row level security on every table: people only see and change what is in workspaces they
+  belong to. Files are stored under `<workspace id>/<video id>/` and the storage rules check
+  membership the same way.
 
 ## Setup
 
@@ -57,7 +66,10 @@ npm run build             # static files in site/dist
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. In the dashboard open **SQL Editor**, paste all of `supabase/schema.sql` and run it.
-   It creates the tables, access rules, the `videos` and `clips` storage buckets and the queue.
+   It creates the tables (workspaces, members, invites, videos, campaigns, clips, clip posts,
+   waitlist), access rules, the `videos` and `clips` storage buckets and the queue.
+   It is written for a **fresh project**: if you ran an older version that stored files by user
+   id, start from a new project (or drop the old tables) before running it.
 3. Under **Storage → Settings**, check the upload file size limit. The free plan allows
    50 MB per file; paid plans can raise it for long videos.
 4. Under **Authentication → URL Configuration**, set the Site URL to where the app runs

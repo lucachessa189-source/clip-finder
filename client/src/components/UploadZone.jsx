@@ -1,52 +1,55 @@
 import { useRef, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useAuth } from '../lib/auth.jsx';
+import { useWorkspace } from '../lib/workspace.jsx';
 import { fileExtension, readVideoFile, resumableUpload } from '../lib/upload.js';
 import { formatBytes } from '../lib/format.js';
 
-/** Drag-and-drop upload. Calls onUploaded(videoRow) when a video is ready. */
+const isVideo = (f) => f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name);
+
+/**
+ * Drag-and-drop upload for one or many videos. Files upload one after another into the
+ * current workspace. Calls onUploaded(videoRow, { single }) as each one is ready.
+ */
 export default function UploadZone({ onUploaded }) {
-  const { session, user } = useAuth();
+  const { session } = useAuth();
+  const { current } = useWorkspace();
   const inputRef = useRef(null);
+  const cancelled = useRef(false);
   const [dragging, setDragging] = useState(false);
-  const [job, setJob] = useState(null); // { name, size, stage, progress, abort }
+  // Each item: { key, name, size, stage, progress, error }
+  const [queue, setQueue] = useState([]);
+  const [active, setActive] = useState(null); // { abort }
   const [error, setError] = useState('');
 
-  const start = async (file) => {
-    if (!file) return;
-    if (!file.type.startsWith('video/') && !/\.(mp4|mov|webm|mkv|m4v)$/i.test(file.name)) {
-      setError('That does not look like a video file.');
-      return;
-    }
-    setError('');
-    setJob({ name: file.name, size: file.size, stage: 'Reading video…', progress: 0 });
+  const update = (key, patch) => setQueue((q) => q.map((it) => (it.key === key ? { ...it, ...patch } : it)));
 
+  const uploadOne = async (file, key) => {
     const videoId = crypto.randomUUID();
-    const folder = `${user.id}/${videoId}`;
+    const folder = `${current.id}/${videoId}`;
     const sourcePath = `${folder}/source.${fileExtension(file.name)}`;
     const thumbPath = `${folder}/thumb.jpg`;
     let uploaded = false;
-
     try {
+      update(key, { stage: 'Reading video…' });
       const meta = await readVideoFile(file);
-
       const upload = resumableUpload({
-        file,
-        bucket: 'videos',
-        path: sourcePath,
-        accessToken: session.access_token,
-        onProgress: (p) => setJob((j) => j && { ...j, progress: p }),
+        file, bucket: 'videos', path: sourcePath, accessToken: session.access_token,
+        onProgress: (p) => update(key, { progress: p }),
       });
-      setJob((j) => ({ ...j, stage: 'Uploading', abort: upload.abort }));
+      update(key, { stage: 'Uploading' });
+      setActive({ abort: upload.abort });
       await upload.promise;
       uploaded = true;
+      setActive(null);
 
-      setJob((j) => ({ ...j, stage: 'Finishing…', abort: null }));
+      update(key, { stage: 'Finishing…', progress: 1 });
       if (meta.thumb) {
         await supabase.storage.from('videos').upload(thumbPath, meta.thumb, { contentType: 'image/jpeg' });
       }
       const { data, error: err } = await supabase.from('videos').insert({
         id: videoId,
+        workspace_id: current.id,
         title: file.name.replace(/\.[^.]+$/, '').slice(0, 200) || 'Untitled video',
         storage_path: sourcePath,
         thumb_path: meta.thumb ? thumbPath : null,
@@ -56,37 +59,61 @@ export default function UploadZone({ onUploaded }) {
         size_bytes: file.size,
       }).select().single();
       if (err) throw err;
-      setJob(null);
-      onUploaded?.(data);
+      update(key, { stage: 'Done' });
+      return data;
     } catch (err) {
+      setActive(null);
       if (uploaded) await supabase.storage.from('videos').remove([sourcePath, thumbPath]);
-      setJob(null);
-      setError(err.message || String(err));
+      update(key, { stage: 'Failed', error: cancelled.current ? 'Cancelled' : (err.message || String(err)) });
+      return null;
     }
   };
 
-  const onDrop = (e) => {
-    e.preventDefault();
-    setDragging(false);
-    start(e.dataTransfer.files?.[0]);
+  const start = async (fileList) => {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    const good = files.filter(isVideo);
+    setError(good.length < files.length ? `${files.length - good.length} file(s) skipped: not a video.` : '');
+    if (!good.length) return;
+    cancelled.current = false;
+    const items = good.map((f) => ({ key: crypto.randomUUID(), name: f.name, size: f.size, stage: 'Waiting', progress: 0 }));
+    setQueue(items);
+    for (let i = 0; i < good.length; i++) {
+      if (cancelled.current) { update(items[i].key, { stage: 'Failed', error: 'Cancelled' }); continue; }
+      const row = await uploadOne(good[i], items[i].key);
+      if (row) onUploaded?.(row, { single: good.length === 1 });
+    }
+    // Keep failures on screen; clear the list when everything went through.
+    setQueue((q) => (q.some((it) => it.error) ? q : []));
   };
 
-  if (job) {
+  const cancelAll = () => { cancelled.current = true; active?.abort(); };
+  const busy = queue.some((it) => !['Done', 'Failed'].includes(it.stage));
+
+  if (queue.length) {
+    const done = queue.filter((it) => it.stage === 'Done').length;
     return (
       <div className="upload-zone busy">
-        <div className="upload-file">
-          <strong>{job.name}</strong>
-          <span className="muted small">{formatBytes(job.size)}</span>
-        </div>
-        <div className="progress"><div style={{ width: `${Math.round(job.progress * 100)}%` }} /></div>
         <div className="upload-status">
-          <span className="muted small">
-            {job.stage}{job.stage === 'Uploading' ? ` ${Math.round(job.progress * 100)}%` : ''}
-          </span>
-          {job.abort && (
-            <button className="btn ghost small" onClick={() => { job.abort(); setJob(null); }}>Cancel</button>
-          )}
+          <strong>{busy ? `Uploading ${Math.min(done + 1, queue.length)} of ${queue.length}` : 'Uploads finished'}</strong>
+          {busy
+            ? <button className="btn ghost small" onClick={cancelAll}>Cancel</button>
+            : <button className="btn ghost small" onClick={() => setQueue([])}>Close</button>}
         </div>
+        <ul className="upload-list">
+          {queue.map((it) => (
+            <li key={it.key}>
+              <div className="upload-file">
+                <span className="truncate">{it.name}</span>
+                <span className="muted small">
+                  {it.error ? <span className="error small">{it.error}</span>
+                    : <>{it.stage}{it.stage === 'Uploading' ? ` ${Math.round(it.progress * 100)}%` : ''} · {formatBytes(it.size)}</>}
+                </span>
+              </div>
+              <div className="progress thin"><div style={{ width: `${Math.round(it.progress * 100)}%` }} /></div>
+            </li>
+          ))}
+        </ul>
       </div>
     );
   }
@@ -96,17 +123,17 @@ export default function UploadZone({ onUploaded }) {
       className={`upload-zone ${dragging ? 'dragging' : ''}`}
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       onDragLeave={() => setDragging(false)}
-      onDrop={onDrop}
+      onDrop={(e) => { e.preventDefault(); setDragging(false); start(e.dataTransfer.files); }}
       onClick={() => inputRef.current?.click()}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && inputRef.current?.click()}
     >
-      <input ref={inputRef} type="file" accept="video/*" hidden
-        onChange={(e) => { start(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={inputRef} type="file" accept="video/*" multiple hidden
+        onChange={(e) => { start(e.target.files); e.target.value = ''; }} />
       <div className="upload-icon" aria-hidden>⤒</div>
-      <strong>Drop a video here, or click to choose one</strong>
-      <span className="muted small">MP4, MOV or WebM. Large files upload in resumable chunks.</span>
+      <strong>Drop videos here, or click to choose</strong>
+      <span className="muted small">Pick several at once. MP4, MOV or WebM; large files upload in resumable chunks.</span>
       {error && <p className="error">{error}</p>}
     </div>
   );

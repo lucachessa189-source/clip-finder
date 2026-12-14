@@ -3,8 +3,8 @@ import { FOUNDING } from './config';
 export const FEATURES = [
   {
     title: 'Bulk clipping',
-    body: 'Drop in a campaign’s source videos and queue dozens of clips in one pass. Renders run in the background while you keep cutting.',
-    status: 'building',
+    body: 'Drop in a campaign’s source videos at once, mark clip after clip on the timeline, and render the whole batch in one click. Renders run in the background while you keep cutting.',
+    status: 'live',
   },
   {
     title: '9:16 reframing that keeps the action',
@@ -18,13 +18,13 @@ export const FEATURES = [
   },
   {
     title: 'Campaign tracker',
-    body: 'Tag every clip to the campaign it is for, log where it was posted, and see views and earnings per campaign in one place.',
-    status: 'building',
+    body: 'Tag every clip to the campaign it is for, log where it was posted, and see views, payouts and views-times-CPM per campaign in one place.',
+    status: 'live',
   },
   {
     title: 'Agency workspaces',
-    body: 'Invite your clippers, share source videos and see who made what. One bill for the whole team.',
-    status: 'building',
+    body: 'Invite your clippers by email and share source videos, clips and campaigns. Admins manage the team; members just clip.',
+    status: 'live',
   },
   {
     title: 'Credits that never expire',
@@ -46,7 +46,7 @@ export const FAQ = [
   },
   {
     q: 'Is it available now?',
-    a: 'Gen Studio is in private beta. Trimming and vertical reframing work today; bulk clipping, the campaign tracker and workspaces are being built with the first users. Join the waitlist to get access.',
+    a: 'Gen Studio is in private beta. Bulk clipping, 9:16 reframing, the campaign tracker and team workspaces work today; credit-based billing is being built with the first users. Join the waitlist to get access.',
   },
   {
     q: 'How will pricing work?',

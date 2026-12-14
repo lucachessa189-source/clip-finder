@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 import { createClip, useClips } from '../lib/useClips.js';
-import { FORMATS, formatTime, parseTime } from '../lib/format.js';
+import { FORMATS, formatLabel, formatTime, parseTime } from '../lib/format.js';
+import { useWorkspace } from '../lib/workspace.jsx';
+import { useCampaigns } from '../lib/campaigns.js';
 import Timeline, { MIN_CLIP } from '../components/Timeline.jsx';
 import ClipCard from '../components/ClipCard.jsx';
 
@@ -70,6 +72,8 @@ function CropOverlay({ ratio, videoAspect, cropX, onChange }) {
 
 export default function Editor() {
   const { id } = useParams();
+  const { current: workspace, setCurrent: switchWorkspace } = useWorkspace();
+  const { campaigns } = useCampaigns(workspace.id);
   const videoRef = useRef(null);
   const previewEnd = useRef(null);
   const [video, setVideo] = useState(null);
@@ -85,6 +89,16 @@ export default function Editor() {
   const [cropX, setCropX] = useState(0.5);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  // Bulk clipping: ranges collected here are queued together with one click.
+  const [batch, setBatch] = useState([]);
+  const [campaignId, setCampaignId] = useState(() => localStorage.getItem(`gs.campaign.${workspace.id}`) || '');
+  const pickCampaign = (cid) => {
+    setCampaignId(cid);
+    localStorage.setItem(`gs.campaign.${workspace.id}`, cid);
+  };
+  // Forget a remembered campaign that was deleted or ended.
+  const activeCampaigns = campaigns.filter((c) => c.status === 'active' || c.id === campaignId);
+  const campaignValid = !campaignId || campaigns.some((c) => c.id === campaignId);
 
   const { clips, setClips } = useClips(id);
 
@@ -92,6 +106,8 @@ export default function Editor() {
     (async () => {
       const { data, error } = await supabase.from('videos').select('*').eq('id', id).maybeSingle();
       if (error || !data) { setLoadError(error?.message || 'Video not found.'); return; }
+      // A link to a video in another of the user's workspaces switches to that workspace.
+      if (data.workspace_id !== workspace.id) { switchWorkspace(data.workspace_id); return; }
       setVideo(data);
       setRange({ start: 0, end: Math.min(30, data.duration) });
       const { data: signed, error: sErr } = await supabase.storage
@@ -175,6 +191,7 @@ export default function Editor() {
       else if (k === 'j') seek(v.currentTime - 5);
       else if (k === 'l') seek(v.currentTime + 5);
       else if (k === 'p') playSelection();
+      else if (k === 'b') addToBatch();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -183,27 +200,63 @@ export default function Editor() {
   const length = range.end - range.start;
   const tooLong = length > MAX_CLIP;
 
-  const submit = async (e) => {
-    e.preventDefault();
-    if (tooLong) return;
+  const currentItem = () => ({
+    key: crypto.randomUUID(),
+    title: title.trim() || `${video.title} – ${formatTime(range.start, 0)}`,
+    start: range.start, end: range.end, format, cropX,
+  });
+
+  const toRow = (item) => ({
+    workspace_id: video.workspace_id,
+    video_id: id,
+    campaign_id: campaignValid && campaignId ? campaignId : null,
+    title: item.title.slice(0, 200),
+    start_sec: Number(item.start.toFixed(3)),
+    end_sec: Number(item.end.toFixed(3)),
+    format: item.format,
+    crop_x: item.cropX,
+  });
+
+  const queue = async (items) => {
     setSaving(true);
     setFormError('');
     try {
-      const clip = await createClip({
-        video_id: id,
-        title: title.trim() || `${video.title} – ${formatTime(range.start, 0)}`,
-        start_sec: Number(range.start.toFixed(3)),
-        end_sec: Number(range.end.toFixed(3)),
-        format,
-        crop_x: cropX,
-      });
-      setClips((list) => (list.some((c) => c.id === clip.id) ? list : [clip, ...list]));
-      setTitle('');
+      const made = await createClip(items.map(toRow));
+      setClips((list) => [...made.filter((m) => !list.some((c) => c.id === m.id)), ...list]);
+      return true;
     } catch (err) {
       setFormError(err.message);
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (tooLong) return;
+    if (await queue([currentItem()])) setTitle('');
+  };
+
+  // Adds the selection to the batch, then moves the selection on to the next stretch of
+  // the same length, so a long video can be worked through clip after clip.
+  function addToBatch() {
+    if (!video || tooLong) return;
+    if (batch.length >= 50) { setFormError('A batch can hold up to 50 clips. Render these first.'); return; }
+    const same = (x) => Math.abs(x.start - range.start) < 0.05 && Math.abs(x.end - range.end) < 0.05 && x.format === format;
+    if (batch.some(same)) { setFormError('That selection is already in the batch. Move it or change the format.'); return; }
+    setFormError('');
+    setBatch((list) => [...list, currentItem()]);
+    setTitle('');
+    const len = range.end - range.start;
+    if (range.end + MIN_CLIP <= duration) {
+      setRange({ start: range.end, end: Math.min(duration, range.end + len) });
+      seek(range.end);
+    }
+  }
+
+  const renderBatch = async () => {
+    if (await queue(batch)) setBatch([]);
   };
 
   if (loadError) {
@@ -271,10 +324,11 @@ export default function Editor() {
             playing={playing}
             onChange={(start, end) => setRange({ start, end })}
             onSeek={seek}
+            marks={batch.map((b) => ({ key: b.key, start: b.start, end: b.end, label: b.title }))}
           />
 
           <p className="shortcuts muted small">
-            <kbd>Space</kbd> play · <kbd>I</kbd> set start · <kbd>O</kbd> set end · <kbd>P</kbd> play selection ·
+            <kbd>Space</kbd> play · <kbd>I</kbd> set start · <kbd>O</kbd> set end · <kbd>P</kbd> play selection · <kbd>B</kbd> add to batch ·
             <kbd>←</kbd><kbd>→</kbd> one frame · <kbd>Shift</kbd>+arrows 5s
           </p>
         </section>
@@ -325,11 +379,54 @@ export default function Editor() {
               </label>
             )}
 
+            <label>
+              Campaign
+              <select value={campaignValid ? campaignId : ''} onChange={(e) => pickCampaign(e.target.value)}>
+                <option value="">No campaign</option>
+                {activeCampaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              {campaigns.length === 0 && (
+                <span className="muted small"><Link to="/campaigns">Add a campaign</Link> to track this clip's views and earnings.</span>
+              )}
+            </label>
+
             {formError && <p className="error">{formError}</p>}
-            <button className="btn primary wide" disabled={saving || tooLong}>
-              {saving ? 'Queuing…' : 'Create clip'}
-            </button>
+            <div className="button-row">
+              <button type="button" className="btn wide" disabled={saving || tooLong} onClick={addToBatch}
+                title="Add this selection to the batch and move on (B)">
+                + Add to batch
+              </button>
+              <button className="btn primary wide" disabled={saving || tooLong}>
+                {saving ? 'Queuing…' : 'Create clip now'}
+              </button>
+            </div>
           </form>
+
+          {batch.length > 0 && (
+            <div className="card batch">
+              <div className="batch-head">
+                <h2>Batch <span className="count">{batch.length}</span></h2>
+                <button className="link small" onClick={() => setBatch([])}>Clear</button>
+              </div>
+              <ol className="batch-list">
+                {batch.map((b, i) => (
+                  <li key={b.key}>
+                    <button className="batch-item" onClick={() => { setRange({ start: b.start, end: b.end }); seek(b.start); }}
+                      title="Show this range on the timeline">
+                      <span className="batch-n">{i + 1}</span>
+                      <span className="truncate">{b.title}</span>
+                      <span className="muted small">{formatTime(b.start, 0)}–{formatTime(b.end, 0)} · {formatLabel(b.format)}</span>
+                    </button>
+                    <button className="btn ghost small" aria-label={`Remove clip ${i + 1}`}
+                      onClick={() => setBatch((list) => list.filter((x) => x.key !== b.key))}>✕</button>
+                  </li>
+                ))}
+              </ol>
+              <button className="btn primary wide" disabled={saving} onClick={renderBatch}>
+                {saving ? 'Queuing…' : `Render all ${batch.length} clip${batch.length === 1 ? '' : 's'}`}
+              </button>
+            </div>
+          )}
 
           <div className="side-clips">
             <h2>Clips from this video <span className="count">{clips.length}</span></h2>

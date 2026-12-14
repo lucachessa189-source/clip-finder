@@ -72,7 +72,8 @@ async function processClip(clip) {
     });
 
     const body = await fs.readFile(outFile);
-    const storagePath = `${clip.user_id}/${clip.video_id}/${clip.id}.mp4`;
+    // Clip files live in the workspace folder, next to the source video.
+    const storagePath = `${clip.workspace_id}/${clip.video_id}/${clip.id}.mp4`;
     const { error: upErr } = await supabase.storage
       .from('clips').upload(storagePath, body, { contentType: 'video/mp4', upsert: true });
     if (upErr) throw new Error(`Upload failed: ${upErr.message}`);

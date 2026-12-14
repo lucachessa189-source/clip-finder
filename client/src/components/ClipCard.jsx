@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
-import { createClip, deleteClip } from '../lib/useClips.js';
+import { createClip, deleteClip, setClipCampaign } from '../lib/useClips.js';
 import { formatBytes, formatLabel, formatTime, timeAgo } from '../lib/format.js';
 
 const STATUS_TEXT = { queued: 'Waiting', processing: 'Rendering', done: 'Ready', error: 'Failed' };
 
 const safeName = (s) => (s.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'clip').slice(0, 100);
 
-export default function ClipCard({ clip, showSource, onRemoved }) {
+/**
+ * One clip. Pass `campaigns` to let the user move the clip between campaigns, and
+ * `onChanged(clip)` to hear about it.
+ */
+export default function ClipCard({ clip, showSource, onRemoved, campaigns, onChanged, children }) {
   const [url, setUrl] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -44,6 +48,7 @@ export default function ClipCard({ clip, showSource, onRemoved }) {
     setBusy(true);
     try {
       await createClip({
+        workspace_id: clip.workspace_id, campaign_id: clip.campaign_id,
         video_id: clip.video_id, title: clip.title, start_sec: clip.start_sec,
         end_sec: clip.end_sec, format: clip.format, crop_x: clip.crop_x,
       });
@@ -52,6 +57,16 @@ export default function ClipCard({ clip, showSource, onRemoved }) {
     } catch (err) {
       alert(err.message);
       setBusy(false);
+    }
+  };
+
+  const moveTo = async (campaignId) => {
+    const cid = campaignId || null;
+    try {
+      await setClipCampaign(clip.id, cid);
+      onChanged?.({ ...clip, campaign_id: cid, campaigns: cid ? { name: campaigns.find((c) => c.id === cid)?.name } : null });
+    } catch (err) {
+      alert(err.message);
     }
   };
 
@@ -83,6 +98,15 @@ export default function ClipCard({ clip, showSource, onRemoved }) {
           {formatTime(clip.start_sec)} – {formatTime(clip.end_sec)} · {formatLabel(clip.format)}
           {clip.size_bytes ? ` · ${formatBytes(clip.size_bytes)}` : ''} · {timeAgo(clip.created_at)}
         </div>
+        {campaigns ? (
+          <select className="mini-select" value={clip.campaign_id ?? ''} onChange={(e) => moveTo(e.target.value)}
+            aria-label="Campaign">
+            <option value="">No campaign</option>
+            {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        ) : clip.campaigns?.name ? (
+          <Link className="tag" to={`/campaigns/${clip.campaign_id}`}>{clip.campaigns.name}</Link>
+        ) : null}
         {clip.status === 'processing' && (
           <div className="progress thin"><div style={{ width: `${Math.round(clip.progress * 100)}%` }} /></div>
         )}
@@ -92,6 +116,7 @@ export default function ClipCard({ clip, showSource, onRemoved }) {
           {clip.status === 'error' && <button className="btn small" disabled={busy} onClick={retry}>Try again</button>}
           <button className="btn ghost small danger" disabled={busy} onClick={remove}>Delete</button>
         </div>
+        {children}
       </div>
     </article>
   );

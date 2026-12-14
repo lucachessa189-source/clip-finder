@@ -43,14 +43,15 @@ export default function Login() {
   return (
     <div className="auth-screen">
       <div className="auth-pitch">
-        <div className="brand big"><span className="brand-mark" aria-hidden>▶</span> ClipForge</div>
-        <h1>Turn long videos into short clips.</h1>
-        <p>Upload a stream, podcast or vlog, pick the best moments on the timeline, and export them
-          ready for Shorts, TikTok and Reels.</p>
+        <div className="brand big"><span className="brand-mark" aria-hidden>▶</span> Gen Studio</div>
+        <h1>The clipping studio for clippers and agencies.</h1>
+        <p>Upload long videos, cut a whole batch of clips in one pass, and track the views and
+          earnings of every campaign you clip for.</p>
         <ul className="pitch-points">
-          <li>Frame-accurate trimming</li>
-          <li>Vertical 9:16, square and blur-fill formats</li>
-          <li>Renders in the background, so you can keep clipping</li>
+          <li>Bulk clipping: queue ten clips from one video at once</li>
+          <li>9:16 crop, blur fill and square exports</li>
+          <li>Campaign tracker for views, posts and earnings</li>
+          <li>Shared workspaces for your clipping team</li>
         </ul>
       </div>
       <form className="card auth-card" onSubmit={submit}>
