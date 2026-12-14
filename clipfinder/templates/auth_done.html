@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Clip Finder</title>
+<style>body{margin:0;display:grid;place-items:center;height:100vh;background:#0f1115;color:#e8eaf0;font:16px system-ui,sans-serif;text-align:center}
+b{font-size:40px;display:block;margin-bottom:8px}p{color:#8b91a1}</style></head>
+<body><div><b>{{ "✓" if ok else "✕" }}</b>{{ message }}<p>You can close this tab and go back to Clip Finder.</p></div>
+<script>
+  if (window.opener) { try { window.opener.postMessage('accounts-changed', '*'); } catch (e) {} }
+  {% if ok %}setTimeout(() => window.close(), 1500);{% endif %}
+</script></body></html>

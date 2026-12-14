@@ -4,34 +4,77 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clip Finder</title>
 <style>
-  :root { --bg:#0f1115; --card:#181b22; --text:#e8eaf0; --muted:#8b91a1; --accent:#ff4d5e; }
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#8b91a1; --accent:#ff4d5e; --ok:#3ccf8e }
   * { box-sizing:border-box } body { margin:0; font:15px/1.5 system-ui,sans-serif; background:var(--bg); color:var(--text) }
   main { max-width:1100px; margin:0 auto; padding:32px 20px }
+  header { display:flex; justify-content:space-between; align-items:start; gap:16px }
   h1 { margin:0 0 4px; font-size:26px } p.sub { color:var(--muted); margin:0 0 24px }
-  form { background:var(--card); padding:18px; border-radius:12px; display:grid; gap:12px }
+  form, .panel { background:var(--card); padding:18px; border-radius:12px; display:grid; gap:12px }
+  .panel { margin-bottom:18px } .panel h2 { margin:0; font-size:17px } .panel .note { color:var(--muted); font-size:13px; margin:0 }
   .row { display:flex; gap:12px; flex-wrap:wrap; align-items:end }
   label { font-size:12px; color:var(--muted); display:grid; gap:4px }
-  input, select { background:#0c0e12; color:var(--text); border:1px solid #2a2f3a; border-radius:8px; padding:9px 10px; font:inherit }
+  input, select, textarea { background:#0c0e12; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font:inherit }
   input[type=url] { width:100% } input[type=number] { width:80px }
   button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:10px 18px; font:600 15px system-ui; cursor:pointer }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); font-weight:500 }
+  button.small { padding:5px 9px; font-size:12px }
   button:disabled { opacity:.5; cursor:wait }
+  .hidden { display:none !important }
   #log { margin:18px 0; color:var(--muted); font:13px ui-monospace,monospace; white-space:pre-wrap }
-  #clips { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:16px }
-  .clip { background:var(--card); border-radius:12px; overflow:hidden }
+  #clips { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:16px }
+  .clip { background:var(--card); border-radius:12px; overflow:hidden; display:flex; flex-direction:column }
   .clip video { width:100%; aspect-ratio:9/16; background:#000; display:block }
-  .clip div { padding:10px 12px; font-size:13px } .clip b { color:var(--accent) }
-  .clip small { color:var(--muted); display:block; margin:4px 0 8px } .clip a { color:var(--text) }
+  .clip .body { padding:10px 12px 14px; font-size:13px; display:grid; gap:10px } .clip b { color:var(--accent) }
+  .clip small.preview { color:var(--muted); display:block } .clip a { color:var(--text) }
+  .clip fieldset { border:1px solid var(--line); border-radius:10px; padding:8px 10px 10px; margin:0; display:grid; gap:8px }
+  .clip legend { color:var(--muted); font-size:12px; padding:0 4px }
+  .clip input[type=number] { width:74px; padding:6px 8px }
+  .clip input[type=text], .clip textarea { width:100%; padding:6px 8px } .clip textarea { resize:vertical; min-height:48px }
+  .chips { display:flex; gap:6px; flex-wrap:wrap }
+  .status { font-size:12px; color:var(--muted); white-space:pre-wrap } .status.err { color:var(--accent) } .status.ok { color:var(--ok) }
+  .acct { border:1px solid var(--line); border-radius:10px; padding:12px; display:grid; gap:8px; align-content:start }
+  .acct .top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap }
+  .acct .who { color:var(--muted); font-size:13px } .acct .who.on { color:var(--ok) }
+  .acct details summary { cursor:pointer; color:var(--muted); font-size:13px }
+  .acct details .row input { flex:1; min-width:180px }
+  code { background:#0c0e12; border:1px solid var(--line); border-radius:6px; padding:2px 6px; font-size:12px; word-break:break-all }
+  .accounts-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px }
+  .check { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--text) }
 </style>
 </head>
 <body><main>
-  <h1>Clip Finder</h1>
-  <p class="sub">Paste a YouTube link. It finds the most replayed and most energetic moments and cuts vertical shorts with captions.</p>
+  <header>
+    <div>
+      <h1>Clip Finder</h1>
+      <p class="sub">Paste a YouTube link. It finds the most replayed and most energetic moments and cuts vertical shorts with captions.</p>
+    </div>
+    <button class="ghost" id="acctBtn" type="button">Accounts</button>
+  </header>
+
+  <section class="panel hidden" id="acctPanel">
+    <h2>Linked accounts</h2>
+    <p class="note">Connect your channels once, then post any clip straight from this page. Logins stay on this computer.
+      Each platform needs a free developer app of your own; open “Set up” for the steps (also in the README).</p>
+    <div class="accounts-grid" id="accts"></div>
+    <label>Public https address (only for TikTok and Instagram logins, e.g. a cloudflared tunnel)
+      <div class="row"><input type="url" id="publicUrl" placeholder="https://your-tunnel.trycloudflare.com" style="flex:1">
+      <button class="ghost small" type="button" id="savePublic">Save</button></div></label>
+  </section>
+
   <form id="f">
     <input type="url" name="url" placeholder="https://www.youtube.com/watch?v=…" required>
     <div class="row">
       <label>Clips<input type="number" name="count" value="5" min="1" max="20"></label>
-      <label>Min sec<input type="number" name="min" value="20" min="5"></label>
-      <label>Max sec<input type="number" name="max" value="60" min="10"></label>
+      <label>Clip length<select id="lengthPreset">
+        <option value="10-20">Very short (10–20s)</option>
+        <option value="15-30">Short (15–30s)</option>
+        <option value="20-60" selected>Medium (20–60s)</option>
+        <option value="45-90">Long (45–90s)</option>
+        <option value="60-180">Extra long (1–3 min)</option>
+        <option value="custom">Custom…</option>
+      </select></label>
+      <label class="custom hidden">Min sec<input type="number" name="min" value="20" min="3"></label>
+      <label class="custom hidden">Max sec<input type="number" name="max" value="60" min="5" max="600"></label>
       <label>Layout<select name="layout"><option value="blur">Full frame + blurred fill</option><option value="crop">Crop to centre</option></select></label>
       <label>Captions<select name="captions"><option value="1">On</option><option value="">Off (faster)</option></select></label>
       <label>Caption accuracy<select name="model"><option value="tiny">Fastest</option><option value="base" selected>Balanced</option><option value="small">Better (slower)</option></select></label>
@@ -41,29 +84,228 @@
   <div id="log"></div>
   <div id="clips"></div>
 </main>
+
+<template id="clipTpl">
+  <div class="clip">
+    <video controls preload="metadata"></video>
+    <div class="body">
+      <div><b class="rank"></b> <span class="info"></span><small class="preview"></small></div>
+      <fieldset>
+        <legend>Length</legend>
+        <div class="row">
+          <label>Start (s)<input type="number" class="start" step="0.5" min="0"></label>
+          <label>End (s)<input type="number" class="end" step="0.5" min="1"></label>
+          <label>Length<span class="len" style="color:var(--text);font-size:14px;padding:6px 0"></span></label>
+        </div>
+        <div class="chips">
+          <button type="button" class="ghost small" data-nudge="start:-5">Start −5s</button>
+          <button type="button" class="ghost small" data-nudge="start:5">Start +5s</button>
+          <button type="button" class="ghost small" data-nudge="end:-5">End −5s</button>
+          <button type="button" class="ghost small" data-nudge="end:5">End +5s</button>
+        </div>
+        <div class="chips">
+          <button type="button" class="ghost small" data-len="15">15s</button>
+          <button type="button" class="ghost small" data-len="30">30s</button>
+          <button type="button" class="ghost small" data-len="45">45s</button>
+          <button type="button" class="ghost small" data-len="60">60s</button>
+          <button type="button" class="ghost small" data-len="90">90s</button>
+        </div>
+        <div class="row"><button type="button" class="small recut">Apply new length</button></div>
+        <div class="status recutStatus"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Post</legend>
+        <input type="text" class="title" placeholder="Title / caption" maxlength="100">
+        <textarea class="desc" placeholder="Description and #hashtags (optional)"></textarea>
+        <div class="chips targets"></div>
+        <div class="row">
+          <label>Visibility<select class="privacy">
+            <option value="private">Private (only me)</option>
+            <option value="unlisted">Unlisted / friends</option>
+            <option value="public">Public</option>
+            <option value="draft">TikTok draft (finish in app)</option>
+          </select></label>
+          <button type="button" class="small upload">Upload</button>
+        </div>
+        <div class="status uploadStatus"></div>
+      </fieldset>
+      <a class="dl" download>Download</a>
+    </div>
+  </div>
+</template>
+
 <script>
-const f = document.getElementById('f'), log = document.getElementById('log'), clips = document.getElementById('clips'), go = document.getElementById('go');
+const $ = s => document.querySelector(s);
+const f = $('#f'), log = $('#log'), clips = $('#clips'), go = $('#go');
+const fmt = t => `${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+const post = async (url, body) => {
+  const r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || r.statusText);
+  return r.json();
+};
+const waitJob = (id, onLog) => new Promise(resolve => {
+  const tick = async () => {
+    const j = await (await fetch('/api/jobs/' + id)).json();
+    onLog(j.log);
+    if (j.status === 'running') return setTimeout(tick, 1500);
+    resolve(j);
+  };
+  tick();
+});
+
+// ---- clip length preset ----
+const preset = $('#lengthPreset');
+preset.onchange = () => {
+  const custom = preset.value === 'custom';
+  document.querySelectorAll('.custom').forEach(el => el.classList.toggle('hidden', !custom));
+  if (!custom) { const [a, b] = preset.value.split('-'); f.min.value = a; f.max.value = b; }
+};
+
+// ---- linked accounts ----
+let accounts = { platforms: {} };
+const acctPanel = $('#acctPanel');
+$('#acctBtn').onclick = () => acctPanel.classList.toggle('hidden');
+const help = {
+  youtube: `Google Cloud console → create a project → enable <b>YouTube Data API v3</b> → OAuth consent screen (External, add yourself as a test user) → Credentials → <b>OAuth client ID</b>, type “Web application”, and add the redirect URI below.`,
+  tiktok: `TikTok for Developers → create an app → add <b>Login Kit</b> and <b>Content Posting API</b> (turn on Direct Post) → add the redirect URI below (must be https: set the public address first) → copy the Client key and secret.`,
+  instagram: `Needs an Instagram <b>Business or Creator</b> account. Meta for Developers → create an app → add <b>Instagram</b> → “API setup with Instagram login” → add the redirect URI below (https) → copy the Instagram app ID and secret.`,
+};
+async function loadAccounts() {
+  accounts = await (await fetch('/api/accounts')).json();
+  $('#publicUrl').value = accounts.public_url.startsWith('https://') ? accounts.public_url : '';
+  const box = $('#accts'); box.innerHTML = '';
+  const order = ['youtube', 'tiktok', 'instagram'];
+  for (const [key, a] of Object.entries(accounts.platforms).sort((x, y) => order.indexOf(x[0]) - order.indexOf(y[0]))) {
+    const el = document.createElement('div'); el.className = 'acct';
+    el.innerHTML = `<div class="top"><div><b></b><div class="who"></div></div><div class="act"></div></div>
+      <details ${a.configured ? '' : 'open'}><summary>Set up ${a.configured ? '(keys saved)' : ''}</summary>
+        <p class="note" style="margin:8px 0">${help[key]} <a target="_blank" rel="noopener" style="color:var(--text)">Open console ↗</a></p>
+        <p class="note" style="margin:0 0 8px">Redirect URI: <code class="ruri"></code></p>
+        <div class="row"><input class="cid" placeholder="${key === 'tiktok' ? 'Client key' : 'Client / app ID'}">
+        <input class="csec" type="password" placeholder="${a.configured ? 'Secret (saved, leave blank to keep)' : 'Client secret'}">
+        <button class="ghost small save" type="button">Save keys</button></div>
+      </details>`;
+    el.querySelector('b').textContent = a.name;
+    const who = el.querySelector('.who');
+    who.textContent = a.connected ? `Connected: ${a.account || ''}` : a.configured ? 'Not connected' : 'Needs app keys';
+    who.classList.toggle('on', a.connected);
+    el.querySelector('a').href = a.console;
+    el.querySelector('.ruri').textContent = a.redirect_uri;
+    el.querySelector('.cid').value = a.client_id;
+    const act = el.querySelector('.act');
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = a.connected ? 'ghost small' : 'small';
+    btn.textContent = a.connected ? 'Disconnect' : 'Connect';
+    btn.disabled = !a.connected && !a.configured;
+    btn.onclick = async () => {
+      if (a.connected) { await post(`/api/accounts/${key}/disconnect`, {}); return loadAccounts(); }
+      window.open(`/auth/${key}`, 'login', 'width=520,height=720');
+    };
+    act.append(btn);
+    el.querySelector('.save').onclick = async () => {
+      await post('/api/accounts/settings', { platform:key, client_id:el.querySelector('.cid').value, client_secret:el.querySelector('.csec').value });
+      loadAccounts();
+    };
+    box.append(el);
+  }
+  document.querySelectorAll('.clip').forEach(renderTargets);
+}
+$('#savePublic').onclick = async () => { await post('/api/accounts/settings', { public_url: $('#publicUrl').value }); loadAccounts(); };
+window.addEventListener('message', e => { if (e.data === 'accounts-changed') loadAccounts(); });
+window.addEventListener('focus', loadAccounts);
+loadAccounts();
+
+function renderTargets(card) {
+  const box = card.querySelector('.targets'), checked = new Set([...box.querySelectorAll('input:checked')].map(i => i.value));
+  box.innerHTML = '';
+  const linked = Object.entries(accounts.platforms).filter(([, a]) => a.connected);
+  if (!linked.length) {
+    box.innerHTML = '<span class="status">No accounts linked yet. Use the Accounts button at the top.</span>';
+  }
+  for (const [key, a] of linked) {
+    const l = document.createElement('label'); l.className = 'check';
+    l.innerHTML = `<input type="checkbox" value="${key}">`;
+    l.append(a.name);
+    l.querySelector('input').checked = checked.has(key);
+    box.append(l);
+  }
+  card.querySelector('.upload').disabled = !linked.length;
+}
+
+// ---- clips ----
+function addClip(folder, c, total) {
+  const card = $('#clipTpl').content.firstElementChild.cloneNode(true);
+  const src = `/clips/${folder}/${c.file}`;
+  const video = card.querySelector('video'), start = card.querySelector('.start'), end = card.querySelector('.end');
+  const show = (c) => {
+    video.src = `${src}?v=${Date.now()}`;
+    card.querySelector('.rank').textContent = '#' + c.rank;
+    card.querySelector('.info').textContent = `${fmt(c.start)}–${fmt(c.end)} · ${Math.round(c.end - c.start)}s · score ${c.score}`;
+    card.querySelector('.preview').textContent = c.preview || '';
+    start.value = c.start; end.value = c.end; updateLen();
+  };
+  const updateLen = () => { card.querySelector('.len').textContent = `${Math.max(0, (+end.value - +start.value)).toFixed(1)}s`; };
+  start.oninput = end.oninput = updateLen;
+  const clamp = v => Math.min(Math.max(0, v), total || 1e9);
+  card.querySelectorAll('[data-nudge]').forEach(b => b.onclick = () => {
+    const [which, d] = b.dataset.nudge.split(':'), el = which === 'start' ? start : end;
+    el.value = clamp(+el.value + +d).toFixed(1); updateLen();
+  });
+  card.querySelectorAll('[data-len]').forEach(b => b.onclick = () => {
+    end.value = clamp(+start.value + +b.dataset.len).toFixed(1); updateLen();
+  });
+  card.querySelector('.recut').onclick = async e => {
+    const btn = e.target, st = card.querySelector('.recutStatus');
+    if (+end.value - +start.value < 1) { st.className = 'status recutStatus err'; st.textContent = 'End must be after start.'; return; }
+    btn.disabled = true; st.className = 'status recutStatus'; st.textContent = 'Re-cutting…';
+    try {
+      const { id } = await post('/api/recut', { folder, file:c.file, start:+start.value, end:+end.value });
+      const j = await waitJob(id, () => {});
+      if (j.status === 'done') { Object.assign(c, j.result); show(c); st.className = 'status recutStatus ok'; st.textContent = 'Updated.'; }
+      else { st.className = 'status recutStatus err'; st.textContent = j.log.at(-1) || 'Failed.'; }
+    } catch (err) { st.className = 'status recutStatus err'; st.textContent = err.message; }
+    btn.disabled = false;
+  };
+  card.querySelector('.title').value = (c.preview || '').split(/(?<=[.!?])\s/)[0].slice(0, 90);
+  card.querySelector('.upload').onclick = async e => {
+    const btn = e.target, st = card.querySelector('.uploadStatus');
+    const platforms = [...card.querySelectorAll('.targets input:checked')].map(i => i.value);
+    if (!platforms.length) { st.className = 'status uploadStatus err'; st.textContent = 'Tick at least one account.'; return; }
+    btn.disabled = true; st.className = 'status uploadStatus'; st.textContent = 'Uploading…';
+    try {
+      const { id } = await post('/api/upload', { folder, file:c.file, platforms,
+        title:card.querySelector('.title').value, description:card.querySelector('.desc').value, privacy:card.querySelector('.privacy').value });
+      const j = await waitJob(id, l => { st.textContent = l.join('\n'); });
+      const results = Object.values(j.result || {});
+      st.className = 'status uploadStatus ' + (results.length && results.every(r => r.ok) ? 'ok' : 'err');
+      st.innerHTML = '';
+      for (const [p, r] of Object.entries(j.result || {})) {
+        const line = document.createElement('div'), name = accounts.platforms[p].name;
+        if (r.ok && r.message.startsWith('http')) { line.append(`${name}: `); const a = document.createElement('a'); a.href = a.textContent = r.message; a.target = '_blank'; line.append(a); }
+        else line.textContent = `${name}: ${r.message}`;
+        st.append(line);
+      }
+      if (!j.result) st.textContent = j.log.at(-1) || 'Failed.';
+    } catch (err) { st.className = 'status uploadStatus err'; st.textContent = err.message; }
+    btn.disabled = false;
+  };
+  card.querySelector('.dl').href = src;
+  show(c); renderTargets(card);
+  clips.append(card);
+}
+
 f.onsubmit = async e => {
   e.preventDefault(); go.disabled = true; clips.innerHTML = ''; log.textContent = 'Starting…';
   const d = Object.fromEntries(new FormData(f)); d.captions = !!d.captions;
-  const { id } = await (await fetch('/api/jobs', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(d) })).json();
-  const poll = async () => {
-    const j = await (await fetch('/api/jobs/' + id)).json();
-    log.textContent = j.log.join('\n');
-    if (j.status === 'running') return setTimeout(poll, 1500);
-    go.disabled = false;
+  if (+d.min > +d.max) [d.min, d.max] = [d.max, d.min];
+  try {
+    const { id } = await post('/api/jobs', d);
+    const j = await waitJob(id, l => { log.textContent = l.join('\n'); });
     if (j.status !== 'done') return;
     const folder = j.result.folder.split(/[\\/]/).pop();
     if (!j.result.used_replay_data) log.textContent += '\n(Ranked by audio + speech because YouTube has no replay data for this video.)';
-    for (const c of j.result.clips) {
-      const src = `/clips/${folder}/${c.file}`, el = document.createElement('div');
-      el.className = 'clip';
-      el.innerHTML = `<video src="${src}" controls preload="metadata"></video><div><b>#${c.rank}</b> ${Math.floor(c.start/60)}:${String(Math.floor(c.start%60)).padStart(2,'0')} · ${Math.round(c.end-c.start)}s · score ${c.score}<small></small><a href="${src}" download>Download</a></div>`;
-      el.querySelector('small').textContent = c.preview || '';
-      clips.append(el);
-    }
-  };
-  poll();
+    for (const c of j.result.clips) addClip(folder, c, j.result.duration);
+  } catch (err) { log.textContent = 'Error: ' + err.message; }
+  finally { go.disabled = false; }
 };
 </script>
 </body></html>
