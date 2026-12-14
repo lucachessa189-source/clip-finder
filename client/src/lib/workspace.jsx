@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
 import { useAuth } from './auth.jsx';
+import { store } from './store.js';
 
 const WorkspaceContext = createContext(null);
 const STORE_KEY = 'gs.workspace';
@@ -12,7 +13,7 @@ const STORE_KEY = 'gs.workspace';
 export function WorkspaceProvider({ children }) {
   const { user } = useAuth();
   const [workspaces, setWorkspaces] = useState([]);
-  const [currentId, setCurrentId] = useState(() => localStorage.getItem(STORE_KEY));
+  const [currentId, setCurrentId] = useState(() => store.get(STORE_KEY));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -36,7 +37,7 @@ export function WorkspaceProvider({ children }) {
   }, [user]);
 
   useEffect(() => { setLoading(true); reload(); }, [reload]);
-  useEffect(() => { if (currentId) localStorage.setItem(STORE_KEY, currentId); }, [currentId]);
+  useEffect(() => { if (currentId) store.set(STORE_KEY, currentId); }, [currentId]);
 
   const createWorkspace = async (name) => {
     const { data, error: err } = await supabase.rpc('create_workspace', { ws_name: name });

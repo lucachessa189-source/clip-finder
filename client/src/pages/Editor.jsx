@@ -5,6 +5,7 @@ import { createClip, useClips } from '../lib/useClips.js';
 import { FORMATS, formatLabel, formatTime, parseTime } from '../lib/format.js';
 import { useWorkspace } from '../lib/workspace.jsx';
 import { useCampaigns } from '../lib/campaigns.js';
+import { store } from '../lib/store.js';
 import Timeline, { MIN_CLIP } from '../components/Timeline.jsx';
 import ClipCard from '../components/ClipCard.jsx';
 
@@ -91,10 +92,10 @@ export default function Editor() {
   const [formError, setFormError] = useState('');
   // Bulk clipping: ranges collected here are queued together with one click.
   const [batch, setBatch] = useState([]);
-  const [campaignId, setCampaignId] = useState(() => localStorage.getItem(`gs.campaign.${workspace.id}`) || '');
+  const [campaignId, setCampaignId] = useState(() => store.get(`gs.campaign.${workspace.id}`) || '');
   const pickCampaign = (cid) => {
     setCampaignId(cid);
-    localStorage.setItem(`gs.campaign.${workspace.id}`, cid);
+    store.set(`gs.campaign.${workspace.id}`, cid);
   };
   // Forget a remembered campaign that was deleted or ended.
   const activeCampaigns = campaigns.filter((c) => c.status === 'active' || c.id === campaignId);

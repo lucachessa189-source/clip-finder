@@ -60,6 +60,12 @@ npm run build             # static files in site/dist
   belong to. Files are stored under `<workspace id>/<video id>/` and the storage rules check
   membership the same way.
 
+## Demo build
+
+`cd client && npm run build:demo` builds a self-contained demo in `client/dist-demo/` with
+sample data and no backend (Supabase is swapped for an in-memory stand-in; rendering is
+simulated). Useful for showing the app before it is hosted. The normal build is unaffected.
+
 ## Setup
 
 ### 1. Supabase project

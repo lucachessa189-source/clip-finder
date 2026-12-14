@@ -6,3 +6,4 @@ server/data/
 *.log
 site/dist/
 site/.astro/
+client/dist-demo/

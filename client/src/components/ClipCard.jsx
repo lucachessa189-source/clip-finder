@@ -77,7 +77,11 @@ export default function ClipCard({ clip, showSource, onRemoved, campaigns, onCha
     <article className={`clip-card ${shape}`}>
       <div className="clip-media">
         {clip.status === 'done' && url ? (
-          <video src={url} controls preload="metadata" playsInline />
+          <video src={url} controls preload="metadata" playsInline
+            // Rendered clips already have the right shape; this only matters for previews
+            // of a source file (the demo), where it shows the chosen framing.
+            style={clip.format === 'vertical' || clip.format === 'square'
+              ? { objectFit: 'cover', objectPosition: `${clip.crop_x * 100}% 50%` } : undefined} />
         ) : (
           <div className={`clip-placeholder ${clip.status}`}>
             {pending && <div className="spinner small" />}
