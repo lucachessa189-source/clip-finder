@@ -1,0 +1,13 @@
+{
+  "name": "clipforge",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Upload long videos, trim them and export short clips for Shorts, TikTok and Reels.",
+  "scripts": {
+    "install:all": "npm install --prefix server && npm install --prefix client",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "build": "npm run build --prefix client",
+    "start": "npm start --prefix server"
+  }
+}
