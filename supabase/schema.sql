@@ -327,6 +327,18 @@ grant update (name, marketplace, cpm_usd, source_url, status, notes) on public.c
 grant update (title, campaign_id) on public.clips to authenticated;
 grant update (platform, account, url, posted_at, views, earnings_usd, status) on public.clip_posts to authenticated;
 
+-- Table access for signed-in users. Newer Supabase projects grant nothing by default, so
+-- every permission is listed here; the row level security policies above still decide
+-- WHICH rows each person can touch. Strangers (anon) get no access to any of these tables.
+grant usage on schema public to anon, authenticated, service_role;
+grant select, delete on public.workspaces, public.workspace_members to authenticated;
+grant select, insert, delete on public.workspace_invites, public.videos, public.campaigns,
+  public.clips, public.clip_posts to authenticated;
+grant execute on function public.is_member(uuid), public.is_admin(uuid), public.folder_workspace(text)
+  to authenticated;
+-- The render worker uses the service role.
+grant select, insert, update, delete on all tables in schema public to service_role;
+
 -- Totals per campaign. security_invoker makes the view follow the tables' rules above.
 create or replace view public.campaign_stats with (security_invoker = true) as
 select c.id                                                  as campaign_id,
@@ -452,3 +464,5 @@ create policy "waitlist: anyone can join" on public.waitlist for insert to anon,
 revoke all on public.waitlist from anon, authenticated;
 grant insert (email, role, clips_per_month, platforms, pain, founding_interest, interview_ok, source, referrer)
   on public.waitlist to anon, authenticated;
+-- Read the list with the service role key (or in the dashboard).
+grant select, update, delete on public.waitlist to service_role;
