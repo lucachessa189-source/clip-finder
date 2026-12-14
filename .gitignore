@@ -7,3 +7,4 @@ server/data/
 site/dist/
 site/.astro/
 client/dist-demo/
+client/gen-studio-demo.html

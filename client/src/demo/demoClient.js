@@ -87,7 +87,9 @@ post(k3, { platform: 'tiktok', account: '@podx.clips', views: 9100, earnings_usd
 // ---------------------------------------------------------------------------
 const files = new Map(); // "bucket/path" -> Blob, or { source, start, end } for rendered clips
 const blobUrls = new WeakMap();
-const assets = Promise.all(['sample.mp4', 'thumb.jpg'].map((f) => fetch(`./demo/${f}`).then((r) => r.blob())))
+// The single-file build (build-demo-file.py) embeds the media in window.__DEMO_ASSETS.
+const assetUrl = (f) => window.__DEMO_ASSETS?.[f] ?? `./demo/${f}`;
+const assets = Promise.all(['sample.mp4', 'thumb.jpg'].map((f) => fetch(assetUrl(f)).then((r) => r.blob())))
   .then(([video, thumb]) => {
     for (const v of db.videos) {
       files.set(`videos/${v.storage_path}`, video);
