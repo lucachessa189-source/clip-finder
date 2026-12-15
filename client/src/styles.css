@@ -210,7 +210,8 @@ input[type='range'] { accent-color: var(--accent); width: 100%; }
 .chip:hover { border-color: #47514b; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .chip.custom { padding: 0 8px 0 4px; cursor: text; }
-.chip.custom input { width: 62px; min-height: 0; padding: 4px 4px; border: 0; background: transparent; color: inherit; font: inherit; }
+.chip.custom input { width: 74px; -moz-appearance: textfield; min-height: 0; padding: 4px 4px; border: 0; background: transparent; color: inherit; font: inherit; }
+.chip.custom input::-webkit-outer-spin-button, .chip.custom input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .chip.custom input::placeholder { color: var(--muted); }
 .chip.custom.on input::placeholder { color: var(--accent-ink); }
 .len-help { margin: 0; }

@@ -40,9 +40,9 @@ const db = {
   ],
   videos: [
     { id: V1, workspace_id: WS, uploaded_by: ME.id, title: 'Podcast X – Episode 118 (full)', storage_path: `${WS}/${V1}/source.mp4`,
-      thumb_path: `${WS}/${V1}/thumb.jpg`, duration: 90, width: 1280, height: 720, size_bytes: 3076110, created_at: ago(120) },
+      thumb_path: `${WS}/${V1}/thumb.jpg`, duration: 90, width: 768, height: 432, size_bytes: 964934, created_at: ago(120) },
     { id: V2, workspace_id: WS, uploaded_by: MAYA, title: 'Podcast X – Episode 117 (full)', storage_path: `${WS}/${V2}/source.mp4`,
-      thumb_path: `${WS}/${V2}/thumb.jpg`, duration: 90, width: 1280, height: 720, size_bytes: 3076110, created_at: ago(60 * 26) },
+      thumb_path: `${WS}/${V2}/thumb.jpg`, duration: 90, width: 768, height: 432, size_bytes: 964934, created_at: ago(60 * 26) },
   ],
   campaigns: [
     { id: CA, workspace_id: WS, name: 'Podcast X: Season 3', marketplace: 'Content Rewards', cpm_usd: 1.5,
@@ -75,11 +75,11 @@ const clip = (fields) => {
   db.clips.push(row);
   return row;
 };
-const k1 = clip({ title: 'AI will not take your job. This will.', start_sec: 36, end_sec: 50, crop_x: 0.85, created_at: ago(300) });
+const k1 = clip({ title: 'AI will not take your job. This will.', start_sec: 36, end_sec: 50, crop_x: 0.2, created_at: ago(300) });
 const k2 = clip({ title: 'The one habit that changed everything', start_sec: 18, end_sec: 33, format: 'vertical_blur', created_at: ago(280) });
-const k3 = clip({ title: 'How I got my first 1,000 customers', start_sec: 55, end_sec: 70, crop_x: 0.2, created_at: ago(200) });
-clip({ title: 'Advice for my 20-year-old self', start_sec: 73, end_sec: 88, video_id: V2, campaign_id: CB, format: 'square', created_at: ago(100) });
-clip({ title: 'Why most startups fail early', start_sec: 2, end_sec: 15, status: 'queued', progress: 0, created_at: ago(1) });
+const k3 = clip({ title: 'How I got my first 1,000 customers', start_sec: 55, end_sec: 70, crop_x: 0.85, created_at: ago(200) });
+const k4 = clip({ title: 'Advice for my 20-year-old self', start_sec: 73, end_sec: 88, video_id: V2, campaign_id: CB, format: 'square', created_at: ago(100) });
+const k5 = clip({ title: 'Why most startups fail early', start_sec: 2, end_sec: 15, crop_x: 0.2, status: 'queued', progress: 0, created_at: ago(1) });
 
 const post = (clipRow, fields) => db.clip_posts.push({
   id: uid(), workspace_id: WS, clip_id: clipRow.id, account: null, url: null, posted_at: ago(600), views: 0,
@@ -97,13 +97,20 @@ const files = new Map(); // "bucket/path" -> Blob, or { source, start, end } for
 const blobUrls = new WeakMap();
 // The single-file build (build-demo-file.py) embeds the media in window.__DEMO_ASSETS.
 const assetUrl = (f) => window.__DEMO_ASSETS?.[f] ?? `./demo/${f}`;
-const assets = Promise.all(['sample.mp4', 'thumb.jpg'].map((f) => fetch(assetUrl(f)).then((r) => r.blob())))
-  .then(([video, thumb]) => {
+// Real footage: Intel IoT DevKit sample videos (CC BY 4.0), colour-graded and titled.
+let finishedK5 = null; // the queued sample clip gets its finished render when it is done
+const MEDIA = ['sample.mp4', 'thumb.jpg', 'sample2.mp4', 'thumb2.jpg', 'clip-c1.mp4', 'clip-c2.mp4', 'clip-c3.mp4', 'clip-c4.mp4', 'clip-c5.mp4'];
+const assets = Promise.all(MEDIA.map((f) => fetch(assetUrl(f)).then((r) => r.blob())))
+  .then(([video, thumb, video2, thumb2, ...finished]) => {
     for (const v of db.videos) {
-      files.set(`videos/${v.storage_path}`, video);
-      files.set(`videos/${v.thumb_path}`, thumb);
+      const second = v.id === V2;
+      files.set(`videos/${v.storage_path}`, second ? video2 : video);
+      files.set(`videos/${v.thumb_path}`, second ? thumb2 : thumb);
     }
     for (const c of db.clips) if (c.storage_path) files.set(`clips/${c.storage_path}`, { source: `videos/${videoOf(c).storage_path}`, start: c.start_sec, end: c.end_sec });
+    // The sample clips come as finished renders: cropped, captioned, ready to post.
+    [k1, k2, k3, k4].forEach((c, i) => files.set(`clips/${c.storage_path}`, finished[i]));
+    finishedK5 = finished[4];
   })
   .catch(() => {});
 
@@ -138,7 +145,8 @@ setInterval(() => {
     if (c.progress >= 1) {
       Object.assign(c, { status: 'done', progress: 1, storage_path: `${c.workspace_id}/${c.video_id}/${c.id}.mp4`,
         size_bytes: Math.round((c.end_sec - c.start_sec) * 420000) });
-      files.set(`clips/${c.storage_path}`, { source: `videos/${videoOf(c)?.storage_path}`, start: c.start_sec, end: c.end_sec });
+      files.set(`clips/${c.storage_path}`, c.id === k5.id && finishedK5 ? finishedK5
+        : { source: `videos/${videoOf(c)?.storage_path}`, start: c.start_sec, end: c.end_sec });
     }
   }
   const queued = db.clips.filter((c) => c.status === 'queued').sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -157,7 +165,7 @@ setInterval(() => {
         const id = uid();
         const v = { id, workspace_id: job.workspace_id, uploaded_by: job.created_by, title: job.title,
           storage_path: `${job.workspace_id}/${id}/source.mp4`, thumb_path: `${job.workspace_id}/${id}/thumb.jpg`,
-          duration: 90, width: 1280, height: 720, size_bytes: 3076110, created_at: now() };
+          duration: 90, width: 768, height: 432, size_bytes: 964934, created_at: now() };
         const src = db.videos.find((x) => files.has(`videos/${x.storage_path}`));
         if (src) {
           files.set(`videos/${v.storage_path}`, files.get(`videos/${src.storage_path}`));
@@ -478,6 +486,6 @@ window.prompt = () => null;
 
 const banner = document.createElement('div');
 banner.className = 'demo-banner';
-banner.textContent = 'Demo with sample data: nothing is saved and rendering is simulated. Open a video and press B to build a batch of clips. (Click to hide)';
+banner.textContent = 'Demo with sample data: nothing is saved and rendering is simulated. Open a video and press B to build a batch of clips. Footage: Intel sample videos, CC BY 4.0. (Click to hide)';
 banner.addEventListener('click', () => banner.remove());
 document.body.append(banner);

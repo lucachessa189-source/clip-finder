@@ -16,8 +16,8 @@ js_src = re.search(r'<script type="module"[^>]*src="([^"]+)"[^>]*></script>', ht
 css = asset(css_href.group(1))
 js = asset(js_src.group(1)).replace('</script', '<\\/script')
 media = {
-    'sample.mp4': 'data:video/mp4;base64,' + base64.b64encode((root / 'demo/sample.mp4').read_bytes()).decode(),
-    'thumb.jpg': 'data:image/jpeg;base64,' + base64.b64encode((root / 'demo/thumb.jpg').read_bytes()).decode(),
+    f: ('data:video/mp4;base64,' if f.endswith('.mp4') else 'data:image/jpeg;base64,') + base64.b64encode((root / 'demo' / f).read_bytes()).decode()
+    for f in ['sample.mp4', 'thumb.jpg', 'sample2.mp4', 'thumb2.jpg', 'clip-c1.mp4', 'clip-c2.mp4', 'clip-c3.mp4', 'clip-c4.mp4', 'clip-c5.mp4']
 }
 assets = 'window.__DEMO_ASSETS = {' + ','.join(f'"{k}":"{v}"' for k, v in media.items()) + '};'
 

@@ -20,7 +20,9 @@ export default function Footer() {
       </div>
       <div className="container muted small footer-bottom">
         © {new Date().getFullYear()} {SITE.legalEntity}. Gen Studio is independent and not affiliated with
-        Whop, Content Rewards, TikTok, YouTube or Instagram.
+        Whop, Content Rewards, TikTok, YouTube or Instagram. Example footage:{' '}
+        <a href="https://github.com/intel-iot-devkit/sample-videos" rel="noopener">Intel IoT DevKit sample videos</a>,{' '}
+        <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener license">CC BY 4.0</a>, colour-graded and captioned.
       </div>
     </footer>
   );
