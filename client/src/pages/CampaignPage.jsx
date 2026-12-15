@@ -1,3 +1,4 @@
+import { useSocial } from '../lib/social.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
@@ -126,7 +127,10 @@ export default function CampaignPage() {
     for (const p of data ?? []) (byClip[p.clip_id] ||= []).push(p);
     setPosts(byClip);
   }, [clipIds]);
-  useEffect(() => { loadPosts(); }, [loadPosts]);
+  // Posts made by Gen Studio land in clip_posts too: reload when one goes out.
+  const { publications } = useSocial();
+  const publishedCount = publications.filter((p) => p.status === 'published').length;
+  useEffect(() => { loadPosts(); }, [loadPosts, publishedCount]);
 
   if (loadError) return <div className="card narrow"><p className="error">{loadError}</p><Link to="/campaigns">Back to campaigns</Link></div>;
   if (!campaign) return <div className="spinner" />;
@@ -206,7 +210,8 @@ export default function CampaignPage() {
         <div className="clip-grid">
           {clips.map((c) => (
             <ClipCard key={c.id} clip={c} showSource
-              onRemoved={(cid) => setClips((list) => list.filter((x) => x.id !== cid))}>
+              onRemoved={(cid) => setClips((list) => list.filter((x) => x.id !== cid))}
+              onLogged={(p) => setPosts((m) => ({ ...m, [c.id]: [...(m[c.id] ?? []), p] }))}>
               <PostList clip={c} posts={posts[c.id] ?? []}
                 onChange={(list) => setPosts((m) => ({ ...m, [c.id]: list }))} />
             </ClipCard>

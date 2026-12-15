@@ -52,6 +52,13 @@ const db = {
   ],
   clips: [],
   clip_posts: [],
+  social_accounts: [
+    { id: uid(), workspace_id: WS, platform: 'tiktok', external_id: 'tt-demo', username: '@podx.clips', avatar_url: null,
+      status: 'connected', connected_by: ME.id, created_at: ago(60 * 24 * 9), updated_at: ago(60 * 24 * 9) },
+    { id: uid(), workspace_id: WS, platform: 'instagram', external_id: 'ig-demo', username: '@podx.daily', avatar_url: null,
+      status: 'connected', connected_by: ME.id, created_at: ago(60 * 24 * 8), updated_at: ago(60 * 24 * 8) },
+  ],
+  publications: [],
 };
 
 const clip = (fields) => {
@@ -137,6 +144,27 @@ setInterval(() => {
   for (const c of queued.slice(0, Math.max(0, 2 - working.length))) {
     Object.assign(c, { status: 'processing', progress: 0.02, claimed_at: now(), attempts: c.attempts + 1 });
   }
+
+  // Simulated posting: a queued post goes out once its clip has rendered.
+  for (const pub of db.publications) {
+    const c = db.clips.find((x) => x.id === pub.clip_id);
+    if (pub.status === 'queued' && c?.status === 'error') Object.assign(pub, { status: 'failed', error: 'The clip failed to render.', updated_at: now() });
+    else if (pub.status === 'queued' && c?.status === 'done') Object.assign(pub, { status: 'publishing', updated_at: now(), ticks: 0 });
+    else if (pub.status === 'publishing' && (pub.ticks = (pub.ticks ?? 0) + 1) > 3) {
+      const acc = db.social_accounts.find((a) => a.id === pub.account_id);
+      const draft = pub.privacy === 'draft';
+      const url = acc?.platform === 'instagram' ? 'https://www.instagram.com/' : 'https://www.tiktok.com/';
+      Object.assign(pub, {
+        status: 'published', result_url: draft ? null : url, updated_at: now(),
+        message: draft ? 'Sent to your TikTok inbox to finish in the app.' : 'Demo: nothing was really posted.',
+      });
+      if (!draft) {
+        const row = { ...DEFAULTS.clip_posts(), workspace_id: pub.workspace_id, clip_id: pub.clip_id, account: acc?.username ?? null, url };
+        db.clip_posts.push(row);
+        pub.post_id = row.id;
+      }
+    }
+  }
 }, 900);
 
 // ---------------------------------------------------------------------------
@@ -149,6 +177,9 @@ const DEFAULTS = {
     marketplace: null, cpm_usd: null, source_url: null, notes: null }),
   clips: () => ({ id: uid(), user_id: ME.id, campaign_id: null, format: 'original', crop_x: 0.5, status: 'queued', progress: 0,
     error: null, storage_path: null, size_bytes: null, attempts: 0, claimed_at: null, created_at: now(), updated_at: now() }),
+  publications: () => ({ id: uid(), status: 'queued', result_url: null, message: null, error: null, post_id: null, attempts: 0,
+    claimed_at: null, created_at: now(), updated_at: now() }),
+  social_accounts: () => ({ id: uid(), avatar_url: null, status: 'connected', connected_by: ME.id, created_at: now(), updated_at: now() }),
   clip_posts: () => ({ id: uid(), account: null, url: null, posted_at: now(), views: 0, earnings_usd: 0, status: 'posted',
     created_by: ME.id, created_at: now(), updated_at: now() }),
 };
@@ -215,12 +246,16 @@ function order(rows, spec) {
 function removeCascade(table, row) {
   db[table] = db[table].filter((r) => r !== row);
   if (table === 'workspaces') {
-    for (const t of ['workspace_members', 'workspace_invites', 'videos', 'campaigns', 'clips', 'clip_posts']) {
+    for (const t of ['workspace_members', 'workspace_invites', 'videos', 'campaigns', 'clips', 'clip_posts', 'social_accounts', 'publications']) {
       db[t] = db[t].filter((r) => r.workspace_id !== row.id);
     }
   }
   if (table === 'videos') for (const c of db.clips.filter((x) => x.video_id === row.id)) removeCascade('clips', c);
-  if (table === 'clips') db.clip_posts = db.clip_posts.filter((p) => p.clip_id !== row.id);
+  if (table === 'clips') {
+    db.clip_posts = db.clip_posts.filter((p) => p.clip_id !== row.id);
+    db.publications = db.publications.filter((p) => p.clip_id !== row.id);
+  }
+  if (table === 'social_accounts') db.publications = db.publications.filter((p) => p.account_id !== row.id);
   if (table === 'campaigns') for (const c of db.clips) if (c.campaign_id === row.id) c.campaign_id = null;
 }
 
@@ -345,6 +380,17 @@ async function demoFetch(input, init) {
   }
   return json({});
 }
+
+// Demo stand-in for the account-linking server (lib/social.jsx calls these in demo builds).
+export const demoSocial = {
+  status: () => ({ ok: true, platforms: { tiktok: true, instagram: true } }),
+  connect(workspaceId, platform) {
+    const name = platform === 'tiktok' ? '@your.tiktok' : '@your.instagram';
+    const old = db.social_accounts.find((a) => a.workspace_id === workspaceId && a.platform === platform && a.external_id === 'demo-new');
+    if (old) old.status = 'connected';
+    else db.social_accounts.push({ ...DEFAULTS.social_accounts(), workspace_id: workspaceId, platform, external_id: 'demo-new', username: name });
+  },
+};
 
 // ---------------------------------------------------------------------------
 // The client the app uses

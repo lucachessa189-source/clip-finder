@@ -3,18 +3,18 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 import { createClip, deleteClip, setClipCampaign } from '../lib/useClips.js';
 import { formatBytes, formatLabel, formatTime, timeAgo } from '../lib/format.js';
+import PostPanel, { PostStatusList, safeName } from './PostPanel.jsx';
 
 const STATUS_TEXT = { queued: 'Waiting', processing: 'Rendering', done: 'Ready', error: 'Failed' };
-
-const safeName = (s) => (s.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'clip').slice(0, 100);
 
 /**
  * One clip. Pass `campaigns` to let the user move the clip between campaigns, and
  * `onChanged(clip)` to hear about it.
  */
-export default function ClipCard({ clip, showSource, onRemoved, campaigns, onChanged, children }) {
+export default function ClipCard({ clip, showSource, onRemoved, campaigns, onChanged, onLogged, children }) {
   const [url, setUrl] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [posting, setPosting] = useState(false);
 
   useEffect(() => {
     if (clip.status !== 'done' || !clip.storage_path) return;
@@ -116,10 +116,13 @@ export default function ClipCard({ clip, showSource, onRemoved, campaigns, onCha
         )}
         {clip.status === 'error' && <p className="error small">{clip.error || 'Rendering failed.'}</p>}
         <div className="clip-actions">
-          {clip.status === 'done' && <button className="btn primary small" onClick={download}>Download</button>}
+          {clip.status === 'done' && <button className="btn primary small" onClick={() => setPosting((v) => !v)} aria-expanded={posting}>Post</button>}
+          {clip.status === 'done' && <button className="btn small" onClick={download}>Download</button>}
           {clip.status === 'error' && <button className="btn small" disabled={busy} onClick={retry}>Try again</button>}
           <button className="btn ghost small danger" disabled={busy} onClick={remove}>Delete</button>
         </div>
+        <PostStatusList clip={clip} />
+        {posting && clip.status === 'done' && <PostPanel clip={clip} onClose={() => setPosting(false)} onLogged={onLogged} />}
         {children}
       </div>
     </article>

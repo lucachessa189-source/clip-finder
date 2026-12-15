@@ -9,6 +9,8 @@ import ClipsPage from './pages/ClipsPage.jsx';
 import CampaignsPage from './pages/CampaignsPage.jsx';
 import CampaignPage from './pages/CampaignPage.jsx';
 import TeamPage from './pages/TeamPage.jsx';
+import AccountsPage from './pages/AccountsPage.jsx';
+import { SocialProvider } from './lib/social.jsx';
 import NewPassword from './pages/NewPassword.jsx';
 
 function WorkspaceSwitcher() {
@@ -48,6 +50,7 @@ function Shell({ children }) {
           <NavLink to="/" end>Videos</NavLink>
           <NavLink to="/clips">Clips</NavLink>
           <NavLink to="/campaigns">Campaigns</NavLink>
+          <NavLink to="/accounts">Accounts</NavLink>
           <NavLink to="/team">Team</NavLink>
         </nav>
         <div className="topbar-user">
@@ -71,7 +74,7 @@ function Protected({ children }) {
   }
   if (ws.loading || !ws.current) return <div className="center-screen"><div className="spinner" /></div>;
   // Remount pages when the workspace changes, so nothing from the last one lingers.
-  return <Shell><div key={ws.current.id}>{children}</div></Shell>;
+  return <SocialProvider key={ws.current.id}><Shell><div>{children}</div></Shell></SocialProvider>;
 }
 
 export default function App() {
@@ -86,6 +89,7 @@ export default function App() {
       <Route path="/campaigns" element={<Protected><CampaignsPage /></Protected>} />
       <Route path="/campaigns/:id" element={<Protected><CampaignPage /></Protected>} />
       <Route path="/team" element={<Protected><TeamPage /></Protected>} />
+      <Route path="/accounts" element={<Protected><AccountsPage /></Protected>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

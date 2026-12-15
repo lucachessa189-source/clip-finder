@@ -8,9 +8,15 @@ import { useCampaigns } from '../lib/campaigns.js';
 import { store } from '../lib/store.js';
 import Timeline, { MIN_CLIP } from '../components/Timeline.jsx';
 import ClipCard from '../components/ClipCard.jsx';
+import PostTargets, { EMPTY_TARGETS } from '../components/PostTargets.jsx';
+import { connectedAccounts, queuePosts, useSocial } from '../lib/social.jsx';
+import { useAuth } from '../lib/auth.jsx';
 
 const MAX_CLIP = 600;
+const MAX_BATCH = 200;
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+// Clip length presets in seconds. "Free" lets the handles set any length.
+const LENGTHS = [15, 30, 45, 60, 90];
 
 /** Text box for a time value that accepts "1:23.4" or "83.4". */
 function TimeField({ label, value, onCommit }) {
@@ -75,6 +81,11 @@ export default function Editor() {
   const { id } = useParams();
   const { current: workspace, setCurrent: switchWorkspace } = useWorkspace();
   const { campaigns } = useCampaigns(workspace.id);
+  const { user } = useAuth();
+  const { accounts, setPublications } = useSocial();
+  // Where new clips get posted once they render. Kept for the session, cleared if an account goes.
+  const [targets, setTargets] = useState(EMPTY_TARGETS);
+  const liveTargets = { ...targets, accountIds: targets.accountIds.filter((aid) => connectedAccounts(accounts).some((a) => a.id === aid)) };
   const videoRef = useRef(null);
   const previewEnd = useRef(null);
   const [video, setVideo] = useState(null);
@@ -92,6 +103,9 @@ export default function Editor() {
   const [formError, setFormError] = useState('');
   // Bulk clipping: ranges collected here are queued together with one click.
   const [batch, setBatch] = useState([]);
+  // Fixed clip length in seconds, or 0 for free. Remembered between visits.
+  const [fixedLen, setFixedLen] = useState(() => Number(store.get('gs.cliplen')) || 0);
+  const [customLen, setCustomLen] = useState(() => (LENGTHS.includes(Number(store.get('gs.cliplen'))) ? '' : String(store.get('gs.cliplen') || '')));
   const [campaignId, setCampaignId] = useState(() => store.get(`gs.campaign.${workspace.id}`) || '');
   const pickCampaign = (cid) => {
     setCampaignId(cid);
@@ -143,19 +157,49 @@ export default function Editor() {
     v.play();
   };
 
+  // With a fixed clip length, moving one end moves the other with it.
+  const len = fixedLen ? Math.min(fixedLen, duration) : 0;
+  const fitAt = useCallback((start) => {
+    const s0 = clamp(start, 0, Math.max(0, duration - len));
+    return { start: s0, end: Math.min(duration, s0 + len) };
+  }, [duration, len]);
+
   const setStart = useCallback((t) => {
+    if (len) { setRange(fitAt(t)); return; }
     setRange((r) => {
       const start = clamp(t, 0, duration - MIN_CLIP);
       return { start, end: clamp(r.end, start + MIN_CLIP, duration) };
     });
-  }, [duration]);
+  }, [duration, len, fitAt]);
 
   const setEnd = useCallback((t) => {
+    if (len) { setRange(fitAt(t - len)); return; }
     setRange((r) => {
       const end = clamp(t, MIN_CLIP, duration);
       return { start: clamp(r.start, 0, end - MIN_CLIP), end };
     });
-  }, [duration]);
+  }, [duration, len, fitAt]);
+
+  const onTimelineChange = (start, end) => {
+    if (!len) { setRange({ start, end }); return; }
+    // Dragging the end handle moves the start along; anything else keeps the start.
+    const endMoved = Math.abs(start - range.start) < 1e-6 && Math.abs(end - range.end) > 1e-6;
+    setRange(endMoved ? fitAt(end - len) : fitAt(start));
+  };
+
+  const chooseLength = (seconds) => {
+    const n = Math.round(Number(seconds) || 0);
+    const value = n >= MIN_CLIP ? Math.min(n, MAX_CLIP) : 0;
+    setFixedLen(value);
+    store.set('gs.cliplen', value ? String(value) : '');
+    if (value && duration) {
+      const l = Math.min(value, duration);
+      setRange((r) => {
+        const s0 = clamp(r.start, 0, Math.max(0, duration - l));
+        return { start: s0, end: Math.min(duration, s0 + l) };
+      });
+    }
+  };
 
   // Smooth playhead while playing, and stop at the end of a selection preview.
   useEffect(() => {
@@ -192,7 +236,7 @@ export default function Editor() {
       else if (k === 'j') seek(v.currentTime - 5);
       else if (k === 'l') seek(v.currentTime + 5);
       else if (k === 'p') playSelection();
-      else if (k === 'b') addToBatch();
+      else if (k === 'b') addToBatch(true);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -224,6 +268,18 @@ export default function Editor() {
     try {
       const made = await createClip(items.map(toRow));
       setClips((list) => [...made.filter((m) => !list.some((c) => c.id === m.id)), ...list]);
+      if (liveTargets.accountIds.length) {
+        try {
+          const posts = await queuePosts({
+            workspaceId: video.workspace_id, userId: user.id, clipIds: made.map((m) => m.id),
+            accountIds: liveTargets.accountIds, privacy: liveTargets.privacy,
+            captionFor: (clipId) => liveTargets.caption.trim() || made.find((m) => m.id === clipId)?.title,
+          });
+          setPublications((list) => [...posts, ...list]);
+        } catch (err) {
+          setFormError(`Clips queued, but posting could not be set up: ${err.message}`);
+        }
+      }
       return true;
     } catch (err) {
       setFormError(err.message);
@@ -239,22 +295,49 @@ export default function Editor() {
     if (await queue([currentItem()])) setTitle('');
   };
 
+  const isSame = (a, b) => Math.abs(a.start - b.start) < 0.05 && Math.abs(a.end - b.end) < 0.05 && a.format === b.format;
+
   // Adds the selection to the batch, then moves the selection on to the next stretch of
   // the same length, so a long video can be worked through clip after clip.
-  function addToBatch() {
+  // With a fixed clip length, the B key cuts that length from the playhead instead.
+  function addToBatch(fromKey = false) {
     if (!video || tooLong) return;
-    if (batch.length >= 50) { setFormError('A batch can hold up to 50 clips. Render these first.'); return; }
-    const same = (x) => Math.abs(x.start - range.start) < 0.05 && Math.abs(x.end - range.end) < 0.05 && x.format === format;
-    if (batch.some(same)) { setFormError('That selection is already in the batch. Move it or change the format.'); return; }
+    if (batch.length >= MAX_BATCH) { setFormError(`A batch can hold up to ${MAX_BATCH} clips. Render these first.`); return; }
+    const sel = len && fromKey ? fitAt(current) : range;
+    const item = { ...currentItem(), start: sel.start, end: sel.end,
+      title: title.trim() || `${video.title} – ${formatTime(sel.start, 0)}` };
+    if (batch.some((x) => isSame(x, item))) { setFormError('That selection is already in the batch. Move it or change the format.'); return; }
     setFormError('');
-    setBatch((list) => [...list, currentItem()]);
+    setBatch((list) => [...list, item]);
     setTitle('');
-    const len = range.end - range.start;
-    if (range.end + MIN_CLIP <= duration) {
-      setRange({ start: range.end, end: Math.min(duration, range.end + len) });
-      seek(range.end);
+    const step = sel.end - sel.start;
+    if (len && fromKey) {
+      // Show the clip that was cut; playback carries on where it was.
+      setRange(sel);
+    } else if (sel.end + MIN_CLIP <= duration) {
+      setRange({ start: sel.end, end: Math.min(duration, sel.end + step) });
+      seek(sel.end);
     }
   }
+
+  const leftover = len ? duration % len : 0;
+  const splitCount = len ? Math.floor(duration / len) + (leftover >= Math.min(5, len) ? 1 : 0) : 0;
+
+  // Cuts the whole video into back-to-back clips of the fixed length.
+  const splitWhole = () => {
+    if (!len) return;
+    const pieces = [];
+    for (let s0 = 0; s0 < duration - 0.05; s0 += len) {
+      const e0 = Math.min(duration, s0 + len);
+      if (e0 - s0 < Math.min(5, len)) break; // a tiny leftover at the end is skipped
+      pieces.push({ key: crypto.randomUUID(), title: `${video.title} – part ${pieces.length + 1}`, start: s0, end: e0, format, cropX });
+    }
+    const fresh = pieces.filter((p) => !batch.some((b) => isSame(b, p)));
+    const room = MAX_BATCH - batch.length;
+    if (fresh.length > room) setFormError(`Only the first ${room} pieces fit in the batch (${MAX_BATCH} max). Render them, then split again.`);
+    else setFormError('');
+    setBatch((list) => [...list, ...fresh.slice(0, room)]);
+  };
 
   const renderBatch = async () => {
     if (await queue(batch)) setBatch([]);
@@ -323,13 +406,13 @@ export default function Editor() {
             end={range.end}
             current={current}
             playing={playing}
-            onChange={(start, end) => setRange({ start, end })}
+            onChange={onTimelineChange}
             onSeek={seek}
             marks={batch.map((b) => ({ key: b.key, start: b.start, end: b.end, label: b.title }))}
           />
 
           <p className="shortcuts muted small">
-            <kbd>Space</kbd> play · <kbd>I</kbd> set start · <kbd>O</kbd> set end · <kbd>P</kbd> play selection · <kbd>B</kbd> add to batch ·
+            <kbd>Space</kbd> play · <kbd>I</kbd> set start · <kbd>O</kbd> set end · <kbd>P</kbd> play selection · <kbd>B</kbd> {len ? `cut a ${formatTime(len, 0)} clip at the playhead` : 'add to batch'} ·
             <kbd>←</kbd><kbd>→</kbd> one frame · <kbd>Shift</kbd>+arrows 5s
           </p>
         </section>
@@ -342,6 +425,32 @@ export default function Editor() {
               <input placeholder={`${video.title} – ${formatTime(range.start, 0)}`} value={title}
                 maxLength={200} onChange={(e) => setTitle(e.target.value)} />
             </label>
+
+            <div className="len-picker" role="group" aria-label="Clip length">
+              <span className="len-label">Clip length</span>
+              <div className="chips">
+                <button type="button" className={`chip ${!fixedLen ? 'on' : ''}`} aria-pressed={!fixedLen}
+                  onClick={() => { chooseLength(0); setCustomLen(''); }}>Free</button>
+                {LENGTHS.map((n) => (
+                  <button key={n} type="button" className={`chip ${fixedLen === n ? 'on' : ''}`} aria-pressed={fixedLen === n}
+                    onClick={() => { chooseLength(n); setCustomLen(''); }}>{n}s</button>
+                ))}
+                <label className={`chip custom ${fixedLen && !LENGTHS.includes(fixedLen) ? 'on' : ''}`}>
+                  <input type="number" min={MIN_CLIP} max={MAX_CLIP} step="1" placeholder="Custom" value={customLen}
+                    aria-label="Custom clip length in seconds"
+                    onChange={(e) => setCustomLen(e.target.value)}
+                    onBlur={() => customLen && chooseLength(customLen)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); chooseLength(customLen); } }} />
+                  <span>s</span>
+                </label>
+              </div>
+              {len > 0 && (
+                <p className="muted small len-help">
+                  Every clip is {formatTime(len, 0)} long. Press <kbd>B</kbd> to cut one from the playhead, or{' '}
+                  <button type="button" className="link" onClick={splitWhole}>split the whole video into {splitCount} clips</button>.
+                </p>
+              )}
+            </div>
 
             <div className="range-row">
               <TimeField label="Start" value={range.start} onCommit={setStart} />
@@ -391,9 +500,11 @@ export default function Editor() {
               )}
             </label>
 
+            <PostTargets value={liveTargets} onChange={setTargets} />
+
             {formError && <p className="error">{formError}</p>}
             <div className="button-row">
-              <button type="button" className="btn wide" disabled={saving || tooLong} onClick={addToBatch}
+              <button type="button" className="btn wide" disabled={saving || tooLong} onClick={() => addToBatch(false)}
                 title="Add this selection to the batch and move on (B)">
                 + Add to batch
               </button>
@@ -426,6 +537,11 @@ export default function Editor() {
               <button className="btn primary wide" disabled={saving} onClick={renderBatch}>
                 {saving ? 'Queuing…' : `Render all ${batch.length} clip${batch.length === 1 ? '' : 's'}`}
               </button>
+              {liveTargets.accountIds.length > 0 && (
+                <p className="muted small">
+                  Each clip is then posted to {liveTargets.accountIds.length} account{liveTargets.accountIds.length === 1 ? '' : 's'} (see “Post to” above).
+                </p>
+              )}
             </div>
           )}
 

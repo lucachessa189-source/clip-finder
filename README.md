@@ -49,6 +49,15 @@ npm run build             # static files in site/dist
   the invited person signs in.
 - **Bulk clipping**: upload many videos at once; in the editor press **B** (or "Add to batch")
   to collect clip after clip, then render the whole batch in one click
+- **Clip length**: pick Free, 15s, 30s, 45s, 60s, 90s or a custom length. With a fixed length,
+  **B** cuts a clip of that length from the playhead, and one click splits the whole video into
+  back-to-back clips of that length.
+- **Post to TikTok and Instagram**: link accounts on the Accounts page, then choose which
+  accounts each batch (or single clip) goes to, with a caption and visibility. Posts go out
+  automatically once each clip has rendered, show their status on the clip, and are logged in the
+  campaign tracker.
+- **Post it yourself**: every finished clip can be downloaded as an MP4, sent to your phone with
+  a QR code, captioned and copied, then marked as posted so it still counts in the tracker.
 - **Campaign tracker**: tag clips to campaigns (marketplace, CPM, brief link), log each post
   (platform, account, link, views, earnings, status) and see totals per campaign
 - Resumable uploads for large files, with progress
@@ -105,6 +114,32 @@ npm start
 ```
 
 The service_role key bypasses all access rules: keep it on the server, never in `client/.env`.
+
+### 4. Posting to TikTok and Instagram (optional)
+
+The worker also runs a small API (port `API_PORT`, default 8787) that links accounts, and a
+publisher that posts queued clips. Leave the keys blank and the app still works: people
+download clips and post them themselves.
+
+1. **TikTok**: create an app at [developers.tiktok.com](https://developers.tiktok.com), add
+   **Login Kit** and **Content Posting API** (Direct Post), request the scopes `user.info.basic`,
+   `video.upload` and `video.publish`, and register the redirect URI
+   `PUBLIC_API_URL/api/social/callback/tiktok`. Until TikTok audits the app, every post is
+   private (only the account owner sees it). Drafts go to the TikTok app's inbox.
+2. **Instagram**: create an app at [developers.facebook.com](https://developers.facebook.com),
+   add **Instagram → API setup with Instagram login**, request `instagram_business_basic` and
+   `instagram_business_content_publish`, and register the redirect URI
+   `PUBLIC_API_URL/api/social/callback/instagram`. Only professional (Business or Creator)
+   accounts can be linked. Clips post as Reels. Instagram fetches the video from a signed
+   storage link, so the `clips` bucket stays private.
+3. Put the keys, `APP_URL` and `PUBLIC_API_URL` in `server/.env` and restart the worker.
+4. Serve the API on the app's domain under `/api` (a reverse-proxy rule), or set
+   `VITE_API_URL` in `client/.env` to wherever it runs.
+5. If your database was set up before this feature, run `supabase/schema.sql` again: it only
+   adds what is missing (accounts, tokens and posts tables, all with access rules).
+
+Access tokens are stored in `social_tokens`, which only the server can read: the browser never
+sees them, and workspace members can't read each other's tokens.
 
 ## Deploying
 

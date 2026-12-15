@@ -80,6 +80,7 @@ export function Features() {
               </p>
               <ul className="ticks">
                 <li>Upload several long videos at once, resumable if your connection drops</li>
+                <li>Set a clip length (15, 30, 60s or your own) and split a whole video in one click</li>
                 <li>Zoomable timeline with drag handles, I and O, and frame steps</li>
                 <li>The same range is never queued twice</li>
               </ul>
@@ -118,6 +119,8 @@ export function Features() {
               </p>
               <ul className="ticks">
                 <li>Rate per 1,000 views, platform and brief link on each campaign</li>
+                <li>Link TikTok and Instagram, pick the accounts, and clips post themselves once rendered</li>
+                <li>Or download the MP4, scan a QR to get it on your phone, and post it yourself</li>
                 <li>Log each post with its platform, account, views and earnings</li>
               </ul>
             </div>

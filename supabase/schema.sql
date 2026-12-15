@@ -432,6 +432,176 @@ create policy "clips bucket: maker or admin deletes" on storage.objects for dele
   using (bucket_id = 'clips' and (is_admin(folder_workspace(name))
          or exists (select 1 from public.clips c where c.storage_path = name and c.user_id = auth.uid())));
 
+-- ===========================================================================
+-- Posting to TikTok and Instagram.
+--
+-- social_accounts : accounts a workspace has linked. Members see them; admins can unlink.
+-- social_tokens   : the login tokens for those accounts. Only the server (service role) can
+--                   read or write them: row level security is on, there are no policies and
+--                   signed-in users have no grants, so the browser can never see a token.
+-- oauth_states    : one-time codes that tie a "Connect" click to the login that comes back.
+--                   Server only, like the tokens.
+-- publications    : "post this clip to that account". Members queue them; the server posts
+--                   each one once the clip has rendered, then logs it in clip_posts.
+-- ===========================================================================
+
+create table if not exists public.social_accounts (
+  id            uuid primary key default gen_random_uuid(),
+  workspace_id  uuid not null references public.workspaces (id) on delete cascade,
+  platform      text not null check (platform in ('tiktok', 'instagram')),
+  external_id   text not null check (char_length(external_id) <= 200),   -- the platform's id for the account
+  username      text not null check (char_length(username) <= 100),
+  avatar_url    text check (char_length(avatar_url) <= 1000),
+  status        text not null default 'connected' check (status in ('connected', 'expired')),
+  connected_by  uuid references auth.users (id) on delete set null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  unique (workspace_id, platform, external_id)
+);
+create index if not exists social_accounts_ws_idx on public.social_accounts (workspace_id);
+
+create table if not exists public.social_tokens (
+  account_id          uuid primary key references public.social_accounts (id) on delete cascade,
+  access_token        text not null,
+  refresh_token       text,
+  expires_at          timestamptz,
+  refresh_expires_at  timestamptz,
+  updated_at          timestamptz not null default now()
+);
+
+create table if not exists public.oauth_states (
+  state         text primary key,
+  user_id       uuid not null references auth.users (id) on delete cascade,
+  workspace_id  uuid not null references public.workspaces (id) on delete cascade,
+  platform      text not null check (platform in ('tiktok', 'instagram')),
+  created_at    timestamptz not null default now()
+);
+
+create table if not exists public.publications (
+  id            uuid primary key default gen_random_uuid(),
+  workspace_id  uuid not null references public.workspaces (id) on delete cascade,
+  clip_id       uuid not null references public.clips (id) on delete cascade,
+  account_id    uuid not null references public.social_accounts (id) on delete cascade,
+  caption       text not null default '' check (char_length(caption) <= 2200),
+  -- public  : posted for everyone
+  -- private : posted only visible to the account (TikTok "only me"; Instagram has no private reels)
+  -- draft   : TikTok only, sent to the TikTok app's inbox to finish on the phone
+  privacy       text not null default 'public' check (privacy in ('public', 'private', 'draft')),
+  status        text not null default 'queued'
+                check (status in ('queued', 'publishing', 'published', 'failed')),
+  result_url    text check (char_length(result_url) <= 1000),
+  message       text check (char_length(message) <= 500),
+  error         text check (char_length(error) <= 1000),
+  post_id       uuid references public.clip_posts (id) on delete set null,
+  attempts      integer not null default 0,
+  claimed_at    timestamptz,
+  created_by    uuid default auth.uid() references auth.users (id) on delete set null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  unique (clip_id, account_id)
+);
+create index if not exists publications_ws_idx on public.publications (workspace_id, created_at desc);
+create index if not exists publications_clip_idx on public.publications (clip_id);
+create index if not exists publications_queue_idx on public.publications (status, created_at);
+
+drop trigger if exists social_accounts_touch_updated_at on public.social_accounts;
+create trigger social_accounts_touch_updated_at before update on public.social_accounts
+  for each row execute function public.touch_updated_at();
+drop trigger if exists publications_touch_updated_at on public.publications;
+create trigger publications_touch_updated_at before update on public.publications
+  for each row execute function public.touch_updated_at();
+
+alter table public.social_accounts enable row level security;
+alter table public.social_tokens   enable row level security;
+alter table public.oauth_states    enable row level security;
+alter table public.publications    enable row level security;
+
+drop policy if exists "social: members read"    on public.social_accounts;
+drop policy if exists "social: admins unlink"   on public.social_accounts;
+create policy "social: members read" on public.social_accounts for select to authenticated
+  using (is_member(workspace_id));
+create policy "social: admins unlink" on public.social_accounts for delete to authenticated
+  using (is_admin(workspace_id));
+
+drop policy if exists "publications: members read"  on public.publications;
+drop policy if exists "publications: members queue" on public.publications;
+drop policy if exists "publications: creator or admin cancels" on public.publications;
+create policy "publications: members read" on public.publications for select to authenticated
+  using (is_member(workspace_id));
+create policy "publications: members queue" on public.publications for insert to authenticated
+  with check (
+    is_member(workspace_id) and created_by = auth.uid()
+    and status = 'queued' and attempts = 0 and claimed_at is null
+    and result_url is null and message is null and error is null and post_id is null
+    and exists (select 1 from public.clips c where c.id = clip_id and c.workspace_id = publications.workspace_id)
+    and exists (select 1 from public.social_accounts a
+                where a.id = account_id and a.workspace_id = publications.workspace_id and a.status = 'connected')
+    and (privacy <> 'draft' or exists (select 1 from public.social_accounts a
+                                        where a.id = account_id and a.platform = 'tiktok'))
+  );
+-- A post can be cancelled while it waits, or cleared after it failed. Posts that went out stay.
+create policy "publications: creator or admin cancels" on public.publications for delete to authenticated
+  using ((created_by = auth.uid() or is_admin(workspace_id)) and status in ('queued', 'failed'));
+
+revoke all on public.social_accounts, public.social_tokens, public.oauth_states, public.publications
+  from anon, authenticated;
+grant select, delete on public.social_accounts to authenticated;
+grant select, insert, delete on public.publications to authenticated;
+grant select, insert, update, delete on public.social_accounts, public.social_tokens,
+  public.oauth_states, public.publications to service_role;
+
+-- The server calls this to take the next post whose clip has finished rendering.
+-- Posts for clips that failed to render fail too. A post stuck in "publishing" for 30 minutes
+-- (the server stopped mid-post) is marked failed rather than tried again: the platform may
+-- already have it, and posting a clip twice is worse than asking the user to check.
+create or replace function public.claim_next_publication()
+returns setof public.publications
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.publications p
+     set status = 'failed', error = 'The clip failed to render, so it was not posted.'
+    from public.clips c
+   where c.id = p.clip_id and p.status = 'queued' and c.status = 'error';
+
+  update public.publications
+     set status = 'failed', error = 'Posting did not finish. Check the account before posting again.'
+   where status = 'publishing' and claimed_at < now() - interval '30 minutes';
+
+  return query
+  update public.publications p
+     set status = 'publishing', claimed_at = now(), attempts = p.attempts + 1, error = null
+   where p.id = (
+     select q.id from public.publications q
+       join public.clips c on c.id = q.clip_id
+      where c.status = 'done' and q.status = 'queued'
+      order by q.created_at
+      limit 1
+      for update of q skip locked)
+  returning p.*;
+end $$;
+
+revoke execute on function public.claim_next_publication() from public, anon, authenticated;
+grant  execute on function public.claim_next_publication() to service_role;
+
+-- Old login attempts are useless after 15 minutes; the server clears them.
+create or replace function public.prune_oauth_states()
+returns void language sql security definer set search_path = public as $$
+  delete from public.oauth_states where created_at < now() - interval '15 minutes';
+$$;
+revoke execute on function public.prune_oauth_states() from public, anon, authenticated;
+grant  execute on function public.prune_oauth_states() to service_role;
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'publications') then
+    alter publication supabase_realtime add table public.publications;
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Waitlist for the marketing site (gen-studio.app).
 -- Anyone can add themselves; nobody can read, change or delete rows through the

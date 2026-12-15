@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { renderClip } from './ffmpeg.js';
+import { startApi } from './api.js';
+import { startPublisher } from './publisher.js';
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -129,4 +131,10 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 log(`Worker started: ${CONCURRENCY} slot(s), polling every ${POLL_MS}ms`);
-await Promise.all(Array.from({ length: CONCURRENCY }, (_, i) => runSlot(i + 1)));
+// The account-linking API runs in the same process unless API_PORT is set to 0.
+const API_PORT = Number(process.env.API_PORT ?? process.env.PORT ?? 8787);
+if (API_PORT) startApi({ supabase, log, port: API_PORT });
+await Promise.all([
+  ...Array.from({ length: CONCURRENCY }, (_, i) => runSlot(i + 1)),
+  startPublisher({ supabase, log, isStopping: () => stopping }),
+]);
