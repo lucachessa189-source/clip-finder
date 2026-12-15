@@ -43,7 +43,7 @@ export default function Login() {
   return (
     <div className="auth-screen">
       <div className="auth-pitch">
-        <div className="brand big"><span className="brand-mark" aria-hidden>▶</span> Gen Studio</div>
+        <div className="brand big"><span className="brand-mark" aria-hidden>&#x25B6;&#xFE0E;</span> Gen Studio</div>
         <h1>The clipping studio for clippers and agencies.</h1>
         <p>Upload long videos, cut a whole batch of clips in one pass, and track the views and
           earnings of every campaign you clip for.</p>

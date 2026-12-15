@@ -6,6 +6,7 @@ import { AuthProvider } from './lib/auth.jsx';
 import { WorkspaceProvider } from './lib/workspace.jsx';
 import { isConfigured } from './lib/supabase.js';
 import SetupNotice from './pages/SetupNotice.jsx';
+import '@fontsource-variable/archivo/wdth.css';
 import './styles.css';
 
 // The demo build runs inside a viewer frame, where the address bar can't be used for routes.

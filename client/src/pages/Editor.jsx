@@ -306,11 +306,11 @@ export default function Editor() {
           </div>
 
           <div className="transport">
-            <button className="btn ghost icon" onClick={() => seek(current - 5)} title="Back 5s (J)">⏪</button>
+            <button className="btn ghost icon" onClick={() => seek(current - 5)} title="Back 5s (J)" aria-label="Back 5 seconds">−5s</button>
             <button className="btn primary icon" onClick={togglePlay} title="Play / pause (Space)">
-              {playing ? '❚❚' : '▶'}
+              {playing ? '❚❚' : '\u25B6\uFE0E'}
             </button>
-            <button className="btn ghost icon" onClick={() => seek(current + 5)} title="Forward 5s (L)">⏩</button>
+            <button className="btn ghost icon" onClick={() => seek(current + 5)} title="Forward 5s (L)" aria-label="Forward 5 seconds">+5s</button>
             <span className="timecode">{formatTime(current, 2)} <span className="muted">/ {formatTime(duration, 0)}</span></span>
             <div className="spacer" />
             <button className="btn ghost small" onClick={() => setMuted((m) => !m)}>{muted ? 'Unmute' : 'Mute'}</button>

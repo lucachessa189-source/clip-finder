@@ -41,7 +41,7 @@ function Shell({ children }) {
     <div className="app">
       <header className="topbar">
         <NavLink to="/" className="brand">
-          <span className="brand-mark" aria-hidden>▶</span> Gen Studio
+          <span className="brand-mark" aria-hidden>&#x25B6;&#xFE0E;</span> Gen Studio
         </NavLink>
         <WorkspaceSwitcher />
         <nav>
