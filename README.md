@@ -36,6 +36,20 @@ npm run build             # static files in site/dist
 - SEO: each page has its own title, description, canonical URL, Open Graph image and JSON-LD; `sitemap-index.xml`
   and `robots.txt` are generated. Submit the sitemap in Google Search Console after launch.
 
+## Reminder: swap in real clips once you start clipping
+
+The website and demo use licensed sample footage (Intel IoT DevKit sample videos, CC BY 4.0).
+When you start clipping real campaigns (for example a creator like TJR), replace the examples
+with clips you have made **and are allowed to show**:
+
+- Check the campaign rules on Whop or Content Rewards, or ask the creator in writing, before
+  putting their clips on the Gen Studio site. Showing someone's face on a product's website can
+  read as an endorsement, so get permission first.
+- Use real clips as they are: never face-swap or edit a real person into footage they didn't make.
+- Files to replace: `site/public/hero/loop-0/1/2.mp4` (+ `.jpg` posters), the app screenshots in
+  `site/public/hero/app-*.webp`, and the demo media in `client/demo-public/demo/`. Update the
+  footage credit in `site/src/components/Footer.tsx` and the demo banner to match.
+
 ## Planning docs
 
 - `docs/research-report/`: market, tools, structure and build-plan research.
