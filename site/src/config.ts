@@ -3,6 +3,8 @@ export const SITE = {
   name: 'Gen Studio',
   url: 'https://gen-studio.app',
   appUrl: 'https://app.gen-studio.app',
+  // The clickable demo of the app (sample data, nothing saved).
+  demoUrl: 'https://lucachessa189-source.github.io/clip-finder/demo/',
   tagline: 'The clipping studio for clippers and agencies',
   description:
     'Turn campaign videos into vertical clips in bulk, and track the views and earnings of every clip. Built for clippers and clipping agencies.',

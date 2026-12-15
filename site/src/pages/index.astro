@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Hero from '../components/Hero';
-import { Problem, Features, HowItWorks, Pricing, Faq } from '../components/Sections';
+import { Problem, TryIt, Features, HowItWorks, Pricing, Faq } from '../components/Sections';
 import WaitlistForm from '../components/WaitlistForm';
 import { SITE, FOUNDING } from '../config';
 import { FAQ } from '../content';
@@ -38,6 +38,7 @@ const jsonLd = [
 <Base title={SITE.name} jsonLd={jsonLd}>
   <Hero />
   <Problem />
+  <TryIt />
   <Features />
   <HowItWorks />
   <Pricing />
