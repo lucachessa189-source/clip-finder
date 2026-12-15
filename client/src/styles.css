@@ -419,3 +419,12 @@ textarea:focus-visible, input[type='url']:focus-visible { outline: 2px solid var
 .account-head { display: flex; align-items: center; gap: 12px; }
 .account-card .row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .manual-note h2 { margin-bottom: 6px; }
+
+/* Import from a YouTube link */
+.import-link { margin: 14px 0 22px; display: grid; gap: 8px; }
+.import-form { display: flex; gap: 10px; align-items: center; }
+.import-form input { flex: 1; min-width: 0; }
+.import-or { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.import-list { margin: 0; }
+.import-note { margin: 0; }
+@media (max-width: 560px) { .import-form { flex-wrap: wrap; } .import-or { display: none; } .import-form .btn { width: 100%; } }

@@ -49,6 +49,9 @@ npm run build             # static files in site/dist
   the invited person signs in.
 - **Bulk clipping**: upload many videos at once; in the editor press **B** (or "Add to batch")
   to collect clip after clip, then render the whole batch in one click
+- **Import from YouTube**: paste one or more YouTube links instead of uploading a file. The
+  worker downloads each video (yt-dlp), converts it to a browser-friendly MP4 if needed and adds
+  it to the workspace, with live progress in the app.
 - **Clip length**: pick Free, 15s, 30s, 45s, 60s, 90s or a custom length. With a fixed length,
   **B** cuts a clip of that length from the playhead, and one click splits the whole video into
   back-to-back clips of that length.
@@ -140,6 +143,21 @@ download clips and post them themselves.
 
 Access tokens are stored in `social_tokens`, which only the server can read: the browser never
 sees them, and workspace members can't read each other's tokens.
+
+### 5. Importing from YouTube links
+
+The worker downloads pasted links with [yt-dlp](https://github.com/yt-dlp/yt-dlp). The Docker
+image installs it; without Docker, install it yourself (`pip install yt-dlp` or the standalone
+binary) and keep it updated, since YouTube changes often. Settings in `server/.env`:
+`IMPORT_MAX_MINUTES` (default 240), `IMPORT_MAX_HEIGHT` (default 1080), `IMPORT_ENABLED=0` to
+turn imports off on a worker. If your database predates this feature, run `supabase/schema.sql`
+again to add the `video_imports` table.
+
+YouTube often blocks downloads from cloud servers with "Sign in to confirm you're not a bot".
+The app then shows that message on the import. Fix it by giving yt-dlp cookies from a YouTube
+account (`YTDLP_COOKIES=/path/to/cookies.txt`; use a spare account, not your main one) and/or a
+proxy (`YTDLP_PROXY`). Only import videos you have the rights to clip, such as a campaign's
+source videos.
 
 ## Deploying
 

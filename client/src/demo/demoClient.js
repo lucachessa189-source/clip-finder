@@ -59,6 +59,7 @@ const db = {
       status: 'connected', connected_by: ME.id, created_at: ago(60 * 24 * 8), updated_at: ago(60 * 24 * 8) },
   ],
   publications: [],
+  video_imports: [],
 };
 
 const clip = (fields) => {
@@ -145,6 +146,29 @@ setInterval(() => {
     Object.assign(c, { status: 'processing', progress: 0.02, claimed_at: now(), attempts: c.attempts + 1 });
   }
 
+  // Simulated YouTube import: "downloads" the sample video under a new id.
+  for (const job of db.video_imports) {
+    if (job.status === 'queued') Object.assign(job, { status: 'downloading', progress: 0.02, attempts: 1, updated_at: now() });
+    else if (job.status === 'downloading') {
+      if (!job.title) job.title = 'YouTube video (demo copy of the sample)';
+      job.progress = Math.min(1, job.progress + 0.12 + Math.random() * 0.08);
+      job.updated_at = now();
+      if (job.progress >= 1) {
+        const id = uid();
+        const v = { id, workspace_id: job.workspace_id, uploaded_by: job.created_by, title: job.title,
+          storage_path: `${job.workspace_id}/${id}/source.mp4`, thumb_path: `${job.workspace_id}/${id}/thumb.jpg`,
+          duration: 90, width: 1280, height: 720, size_bytes: 3076110, created_at: now() };
+        const src = db.videos.find((x) => files.has(`videos/${x.storage_path}`));
+        if (src) {
+          files.set(`videos/${v.storage_path}`, files.get(`videos/${src.storage_path}`));
+          files.set(`videos/${v.thumb_path}`, files.get(`videos/${src.thumb_path}`));
+        }
+        db.videos.push(v);
+        Object.assign(job, { status: 'done', progress: 1, video_id: id });
+      }
+    }
+  }
+
   // Simulated posting: a queued post goes out once its clip has rendered.
   for (const pub of db.publications) {
     const c = db.clips.find((x) => x.id === pub.clip_id);
@@ -179,6 +203,8 @@ const DEFAULTS = {
     error: null, storage_path: null, size_bytes: null, attempts: 0, claimed_at: null, created_at: now(), updated_at: now() }),
   publications: () => ({ id: uid(), status: 'queued', result_url: null, message: null, error: null, post_id: null, attempts: 0,
     claimed_at: null, created_at: now(), updated_at: now() }),
+  video_imports: () => ({ id: uid(), status: 'queued', progress: 0, title: null, error: null, video_id: null, attempts: 0,
+    claimed_at: null, created_by: ME.id, created_at: now(), updated_at: now() }),
   social_accounts: () => ({ id: uid(), avatar_url: null, status: 'connected', connected_by: ME.id, created_at: now(), updated_at: now() }),
   clip_posts: () => ({ id: uid(), account: null, url: null, posted_at: now(), views: 0, earnings_usd: 0, status: 'posted',
     created_by: ME.id, created_at: now(), updated_at: now() }),
@@ -246,7 +272,7 @@ function order(rows, spec) {
 function removeCascade(table, row) {
   db[table] = db[table].filter((r) => r !== row);
   if (table === 'workspaces') {
-    for (const t of ['workspace_members', 'workspace_invites', 'videos', 'campaigns', 'clips', 'clip_posts', 'social_accounts', 'publications']) {
+    for (const t of ['workspace_members', 'workspace_invites', 'videos', 'campaigns', 'clips', 'clip_posts', 'social_accounts', 'publications', 'video_imports']) {
       db[t] = db[t].filter((r) => r.workspace_id !== row.id);
     }
   }

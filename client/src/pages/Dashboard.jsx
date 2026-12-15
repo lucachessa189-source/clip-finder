@@ -6,6 +6,7 @@ import { useWorkspace } from '../lib/workspace.jsx';
 import { signedUrls } from '../lib/upload.js';
 import { formatBytes, formatTime, timeAgo } from '../lib/format.js';
 import UploadZone from '../components/UploadZone.jsx';
+import ImportLink from '../components/ImportLink.jsx';
 
 /** Deletes a video's files (source, thumbnail, rendered clips) and its row. */
 async function deleteVideo(video) {
@@ -27,6 +28,7 @@ export default function Dashboard() {
   const [thumbs, setThumbs] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     (async () => {
@@ -42,7 +44,7 @@ export default function Dashboard() {
         setThumbs(await signedUrls('videos', data.map((v) => v.thumb_path)));
       } catch { /* thumbnails are optional */ }
     })();
-  }, [current.id]);
+  }, [current.id, reload]);
 
   const remove = async (video) => {
     if (!confirm(`Delete "${video.title}" and all of its clips? This cannot be undone.`)) return;
@@ -59,7 +61,7 @@ export default function Dashboard() {
       <div className="page-head">
         <div>
           <h1>Videos</h1>
-          <p className="muted">Upload long videos to <strong>{current.name}</strong>, then open one to cut a batch of clips.</p>
+          <p className="muted">Upload long videos to <strong>{current.name}</strong> or paste a YouTube link, then open one to cut a batch of clips.</p>
         </div>
       </div>
 
@@ -68,6 +70,7 @@ export default function Dashboard() {
         setVideos((list) => [{ ...v, clips: [{ count: 0 }] }, ...list]);
         signedUrls('videos', [v.thumb_path]).then((t) => setThumbs((m) => ({ ...m, ...t }))).catch(() => {});
       }} />
+      <ImportLink onImported={() => setReload((n) => n + 1)} />
 
       {error && <p className="error">{error}</p>}
       {loading ? (

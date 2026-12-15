@@ -602,6 +602,95 @@ begin
   end if;
 end $$;
 
+-- ===========================================================================
+-- Importing videos from a YouTube link.
+-- A member pastes a link; the worker downloads the video, stores it in the "videos" bucket
+-- like an upload, and creates the videos row. Progress and results are set by the worker only.
+-- ===========================================================================
+
+create table if not exists public.video_imports (
+  id            uuid primary key default gen_random_uuid(),
+  workspace_id  uuid not null references public.workspaces (id) on delete cascade,
+  url           text not null check (char_length(url) <= 500 and url ~* '^https://([a-z0-9-]+\.)?(youtube\.com|youtu\.be)/'),
+  status        text not null default 'queued' check (status in ('queued', 'downloading', 'done', 'failed')),
+  progress      real not null default 0 check (progress between 0 and 1),
+  title         text check (char_length(title) <= 200),
+  error         text check (char_length(error) <= 500),
+  video_id      uuid references public.videos (id) on delete set null,
+  attempts      integer not null default 0,
+  claimed_at    timestamptz,
+  created_by    uuid default auth.uid() references auth.users (id) on delete set null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists video_imports_ws_idx on public.video_imports (workspace_id, created_at desc);
+create index if not exists video_imports_queue_idx on public.video_imports (created_at) where status = 'queued';
+
+drop trigger if exists video_imports_touch on public.video_imports;
+create trigger video_imports_touch before update on public.video_imports
+  for each row execute function public.touch_updated_at();
+
+alter table public.video_imports enable row level security;
+
+-- Members see their workspace's imports. They can only add a waiting import with no
+-- results filled in, at most 20 waiting per workspace, and remove their own (or, for admins,
+-- any) once it is no longer downloading.
+drop policy if exists "imports: members read"  on public.video_imports;
+drop policy if exists "imports: members add"   on public.video_imports;
+drop policy if exists "imports: creator or admin removes" on public.video_imports;
+create policy "imports: members read" on public.video_imports for select to authenticated
+  using (is_member(workspace_id));
+create policy "imports: members add" on public.video_imports for insert to authenticated
+  with check (
+    is_member(workspace_id) and created_by = auth.uid()
+    and status = 'queued' and progress = 0 and attempts = 0
+    and title is null and error is null and video_id is null and claimed_at is null
+    and (select count(*) from public.video_imports w
+          where w.workspace_id = video_imports.workspace_id and w.status in ('queued', 'downloading')) < 20);
+create policy "imports: creator or admin removes" on public.video_imports for delete to authenticated
+  using ((created_by = auth.uid() or is_admin(workspace_id)) and status <> 'downloading');
+
+revoke all on public.video_imports from anon, authenticated;
+grant select, insert, delete on public.video_imports to authenticated;
+grant all on public.video_imports to service_role;
+
+-- The worker calls this to take the oldest waiting import. One stuck in "downloading" for an
+-- hour (crashed worker) is tried again, at most 3 times in all.
+create or replace function public.claim_next_import()
+returns setof public.video_imports
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.video_imports
+     set status = case when attempts >= 3 then 'failed' else 'queued' end,
+         error  = case when attempts >= 3 then 'The download kept stopping. Try again later.' else error end
+   where status = 'downloading' and claimed_at < now() - interval '60 minutes';
+
+  return query
+  update public.video_imports i
+     set status = 'downloading', claimed_at = now(), attempts = i.attempts + 1, progress = 0, error = null
+   where i.id = (
+     select q.id from public.video_imports q
+      where q.status = 'queued'
+      order by q.created_at
+      limit 1
+      for update skip locked)
+  returning i.*;
+end $$;
+
+revoke execute on function public.claim_next_import() from public, anon, authenticated;
+grant  execute on function public.claim_next_import() to service_role;
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'video_imports') then
+    alter publication supabase_realtime add table public.video_imports;
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Waitlist for the marketing site (gen-studio.app).
 -- Anyone can add themselves; nobody can read, change or delete rows through the

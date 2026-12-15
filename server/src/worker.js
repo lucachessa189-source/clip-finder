@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 import { renderClip } from './ffmpeg.js';
 import { startApi } from './api.js';
 import { startPublisher } from './publisher.js';
+import { startImporter } from './importer.js';
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -137,4 +138,8 @@ if (API_PORT) startApi({ supabase, log, port: API_PORT });
 await Promise.all([
   ...Array.from({ length: CONCURRENCY }, (_, i) => runSlot(i + 1)),
   startPublisher({ supabase, log, isStopping: () => stopping }),
+  // YouTube links pasted in the app. IMPORT_ENABLED=0 turns this off (e.g. on render-only workers).
+  ...(process.env.IMPORT_ENABLED === '0' ? [] : [startImporter({
+    supabase, supabaseUrl: SUPABASE_URL, serviceKey: SUPABASE_SERVICE_ROLE_KEY, log, isStopping: () => stopping,
+  })]),
 ]);
